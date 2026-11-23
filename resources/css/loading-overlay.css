@@ -1,0 +1,102 @@
+/*
+ * Global loading screen shown when an operation (login, saving a tenant, adding
+ * a room, loading dashboard data, ...) takes longer than usual on a slow network.
+ */
+.loading-screen {
+    align-items: center;
+    background: rgba(23, 33, 29, 0.55);
+    display: none;
+    inset: 0;
+    justify-content: center;
+    padding: 22px;
+    position: fixed;
+    z-index: 1090;
+}
+
+.loading-screen.is-visible,
+.loading-screen-active .loading-screen {
+    display: flex;
+}
+
+.loading-screen-panel {
+    align-items: center;
+    animation: loading-screen-in 0.22s ease-out;
+    background: #ffffff;
+    border: 1px solid var(--line, var(--dashboard-line, #e5eae5));
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(13, 24, 34, 0.3);
+    color: var(--ink, var(--dashboard-text, #17211d));
+    display: flex;
+    flex-direction: column;
+    max-width: 330px;
+    padding: 26px 24px 24px;
+    text-align: center;
+    width: 100%;
+}
+
+.loading-screen-emblem {
+    align-items: center;
+    display: inline-flex;
+    height: 96px;
+    justify-content: center;
+    margin-bottom: 14px;
+    position: relative;
+    width: 96px;
+}
+
+.loading-screen-emblem > i {
+    color: var(--green, #176b52);
+    font-size: 2.5rem;
+    line-height: 1;
+}
+
+.loading-screen-ring {
+    animation: loading-screen-spin 1.5s linear infinite;
+    border: 3px solid rgba(23, 107, 82, 0.16);
+    border-radius: 50%;
+    border-top-color: var(--green, #176b52);
+    inset: 0;
+    position: absolute;
+}
+
+.loading-screen-title {
+    font-size: 1rem;
+}
+
+.loading-screen-message {
+    color: var(--muted, var(--dashboard-muted, #718078));
+    font-size: 0.76rem;
+    line-height: 1.5;
+    margin: 6px 0 0;
+}
+
+.loading-screen-open {
+    overflow: hidden;
+}
+
+[data-theme="dark"] .loading-screen {
+    background: rgba(6, 12, 10, 0.72);
+}
+
+[data-theme="dark"] .loading-screen-panel {
+    background: var(--dashboard-surface, #1b2a25);
+    border-color: var(--line, #30443c);
+    color: var(--ink, #edf4f0);
+}
+
+[data-theme="dark"] .loading-screen-message {
+    color: var(--muted, #a6b5ad);
+}
+
+@keyframes loading-screen-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes loading-screen-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .loading-screen-panel { animation: none; }
+    .loading-screen-ring { animation-duration: 3.2s; }
+}

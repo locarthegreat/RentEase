@@ -1,0 +1,170 @@
+<?php
+
+use App\Models\Accounts;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->withoutVite();
+
+    Schema::create('accounts', function (Blueprint $table): void {
+        $table->increments('user_id');
+        $table->string('name');
+        $table->string('username')->unique();
+        $table->string('password');
+        $table->string('role');
+        $table->unsignedInteger('admin_id')->nullable();
+        $table->unsignedInteger('tenant_id')->nullable();
+        $table->boolean('must_change_password')->default(false);
+        $table->binary('profile_image')->nullable();
+    });
+    Schema::create('admins', function (Blueprint $table): void {
+        $table->increments('admin_id');
+        $table->string('admin_name');
+        $table->string('username');
+        $table->string('admin_email');
+        $table->string('phone_number')->nullable();
+        $table->string('status');
+        $table->binary('image')->nullable();
+    });
+    Schema::create('rooms', function (Blueprint $table): void {
+        $table->increments('room_id');
+        $table->string('room_number');
+        $table->string('building_number');
+        $table->string('building_address');
+        $table->string('gender_allowed')->nullable();
+        $table->unsignedInteger('tenants_count')->default(0);
+        $table->unsignedInteger('maximum_tenants');
+        $table->string('availability_status');
+        $table->decimal('rent_price', 10, 2);
+    });
+    Schema::create('tenants', function (Blueprint $table): void {
+        $table->increments('tenant_id');
+        $table->string('tenant_name');
+        $table->unsignedInteger('tenant_age');
+        $table->string('tenant_address');
+        $table->string('tenant_email');
+        $table->string('tenant_number');
+        $table->string('tenant_gender');
+        $table->unsignedInteger('room_id');
+        $table->date('move_in_date');
+        $table->string('status');
+        $table->binary('image')->nullable();
+    });
+    Schema::create('billings', function (Blueprint $table): void {
+        $table->increments('billing_id');
+        $table->unsignedInteger('tenant_id');
+        $table->unsignedInteger('room_id');
+        $table->date('billing_date');
+        $table->decimal('rent_amount', 10, 2);
+        $table->decimal('water_bill', 10, 2)->default(0);
+        $table->decimal('electricity_bill', 10, 2)->default(0);
+        $table->decimal('others', 10, 2)->default(0);
+        $table->decimal('amount_paid', 10, 2)->default(0);
+        $table->date('last_pay_date')->nullable();
+        $table->string('status')->nullable();
+    });
+    Schema::create('advance_payments', function (Blueprint $table): void {
+        $table->increments('advance_payment_id');
+        $table->unsignedInteger('tenant_id');
+        $table->decimal('amount', 10, 2);
+        $table->date('payment_date')->nullable();
+    });
+    Schema::create('complaints', function (Blueprint $table): void {
+        $table->increments('complaint_id');
+        $table->unsignedInteger('tenant_id');
+        $table->unsignedInteger('room_id')->nullable();
+        $table->string('subject')->nullable();
+        $table->text('description');
+        $table->binary('image')->nullable();
+        $table->string('status');
+        $table->dateTime('sent_at');
+        $table->dateTime('edited_at')->nullable();
+        $table->dateTime('fixed_at')->nullable();
+    });
+    Schema::create('audit_log', function (Blueprint $table): void {
+        $table->increments('id');
+        $table->unsignedInteger('user_id')->nullable();
+        $table->string('action');
+        $table->string('table_affected');
+        $table->text('details')->nullable();
+        $table->dateTime('date_manipulated');
+    });
+    Schema::create('transaction_log', function (Blueprint $table): void {
+        $table->increments('t_id');
+        $table->unsignedInteger('tenant_id')->nullable();
+        $table->unsignedInteger('billing_id')->nullable();
+        $table->decimal('amount', 10, 2)->nullable();
+        $table->dateTime('transaction_date')->nullable();
+        $table->text('message')->nullable();
+    });
+
+    DB::connection()->getPdo()->sqliteCreateFunction(
+        'YEAR',
+        static fn (?string $date): ?int => $date === null ? null : (int) substr($date, 0, 4),
+    );
+});
+
+test('shows tenants with uppercase statuses in the owner directories', function (): void {
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+
+    $roomId = DB::table('rooms')->insertGetId([
+        'room_number' => '101',
+        'building_number' => 'A',
+        'building_address' => '1 Main Street',
+        'gender_allowed' => 'Any',
+        'tenants_count' => 1,
+        'maximum_tenants' => 2,
+        'availability_status' => 'OCCUPIED',
+        'rent_price' => 5000,
+    ]);
+    DB::table('tenants')->insert([
+        [
+            'tenant_name' => 'Uppercase Active Resident',
+            'tenant_age' => 25,
+            'tenant_address' => '1 Main Street',
+            'tenant_email' => 'active@example.test',
+            'tenant_number' => '555-0101',
+            'tenant_gender' => 'Female',
+            'room_id' => $roomId,
+            'move_in_date' => '2026-11-01',
+            'status' => 'ACTIVE',
+        ],
+        [
+            'tenant_name' => 'Uppercase Inactive Resident',
+            'tenant_age' => 26,
+            'tenant_address' => '2 Main Street',
+            'tenant_email' => 'inactive@example.test',
+            'tenant_number' => '555-0102',
+            'tenant_gender' => 'Male',
+            'room_id' => $roomId,
+            'move_in_date' => '2026-10-01',
+            'status' => 'INACTIVE',
+        ],
+    ]);
+    DB::table('transaction_log')->insert([
+        'tenant_id' => 1,
+        'billing_id' => null,
+        'amount' => 1500,
+        'transaction_date' => '2026-11-10 10:30:00',
+        'message' => 'Partial payment received through cash.',
+    ]);
+
+    $response = $this->actingAs($owner)->get(route('admin.dashboard'));
+
+    $response->assertOk()
+        ->assertSee('Uppercase Active Resident')
+        ->assertSee('Uppercase Inactive Resident')
+        ->assertSee('data-room-gender=""', false)
+        ->assertSee('Partial payment received through cash.')
+        ->assertSee('₱1,500.00');
+});

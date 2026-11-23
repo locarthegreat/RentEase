@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 112">
+  <rect x="4" y="8" width="96" height="96" rx="22" fill="#176b52"/>
+  <path d="m23 51 29-23 29 23" fill="none" stroke="#e4bd70" stroke-linecap="round" stroke-linejoin="round" stroke-width="6"/>
+  <path d="M30 49v35h44V49" fill="none" stroke="#fffaf0" stroke-linejoin="round" stroke-width="5"/>
+  <path d="M39 74V55h5l17 15V55h5v19h-5L44 59v15z" fill="#fffaf0"/>
+  <path d="M51 84V73h8v11" fill="none" stroke="#e4bd70" stroke-linejoin="round" stroke-width="4"/>
+  <text x="124" y="67" fill="#176b52" font-family="Georgia, 'Times New Roman', serif" font-size="54" letter-spacing="-1">Nadine</text>
+  <text x="128" y="94" fill="#68766f" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="4">APARTMENT RENTALS</text>
+</svg>

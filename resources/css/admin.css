@@ -1,0 +1,1822 @@
+@import "dashboard.css";
+
+.inquiry-filter-form {
+    align-items: center;
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: minmax(220px, 1fr) minmax(150px, 0.55fr) minmax(
+            150px,
+            0.55fr
+        );
+    margin-bottom: 1.5rem;
+}
+
+.inquiry-status-new {
+    background: #fff1bd;
+    color: #8a6500;
+}
+.inquiry-status-contacted {
+    background: #dcebf3;
+    color: #285f7c;
+}
+.inquiry-status-in_progress {
+    background: #eee1ff;
+    color: #6641a2;
+}
+.inquiry-status-resolved {
+    background: #dcefe4;
+    color: #176b52;
+}
+
+.inquiry-details-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inquiry-details-grid small {
+    color: var(--muted);
+    display: block;
+}
+.inquiry-details-grid strong {
+    display: block;
+    overflow-wrap: anywhere;
+}
+.inquiry-message {
+    background: #f7f8f7;
+    border-radius: 8px;
+    margin: 0;
+    padding: 0.9rem;
+    white-space: pre-wrap;
+}
+.inquiry-pagination {
+    margin-top: 1rem;
+}
+
+.billing-table-wrap {
+    margin-top: 0.5rem;
+}
+
+.billing-data-table {
+    min-width: 820px;
+}
+
+.billing-data-table td:nth-child(4),
+.billing-data-table td:nth-child(5) {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.billing-table-actions {
+    align-items: center;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    min-width: max-content;
+}
+
+.billing-table-actions form {
+    margin: 0;
+}
+
+.billing-pagination {
+    margin-top: 1rem;
+}
+
+.payment-action-panel {
+    padding-bottom: 20px;
+}
+
+.billing-panel-fab {
+    bottom: max(24px, env(safe-area-inset-bottom));
+    position: fixed;
+    right: max(24px, env(safe-area-inset-right));
+}
+
+.cash-billing-details {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 1rem;
+}
+
+.cash-billing-details .form-control[readonly] {
+    background: var(--dashboard-surface-2);
+    color: var(--dashboard-text);
+}
+
+.cash-billing-details > div:last-child .form-control {
+    border-color: var(--green);
+    font-weight: 700;
+}
+
+.complaint-photo-link {
+    display: inline-flex;
+}
+
+.complaint-table-photo {
+    border: 1px solid var(--dashboard-line);
+    border-radius: 7px;
+    display: block;
+    height: 36px;
+    object-fit: cover;
+    width: 36px;
+}
+.inquiry-actions-cell {
+    text-align: center;
+    vertical-align: middle;
+}
+.inquiry-action-group {
+    display: inline-flex;
+    gap: 0.5rem;
+    justify-content: center;
+    white-space: nowrap;
+}
+.inquiry-action-button {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.35rem;
+}
+.inquiry-table .admin-status {
+    justify-content: center;
+    min-width: 86px;
+}
+.inquiry-detail-modal .modal-dialog {
+    max-width: 760px;
+}
+.inquiry-detail-modal .modal-dialog {
+    height: calc(100dvh - 3.5rem);
+}
+.inquiry-detail-modal .modal-content {
+    height: 100%;
+    overflow: hidden;
+}
+.inquiry-detail-modal form:first-child {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+.inquiry-detail-modal .modal-header {
+    align-items: flex-start;
+}
+.inquiry-detail-modal .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1.35rem 1.5rem;
+}
+.inquiry-modal-footer {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.inquiry-modal-footer .btn-light {
+    margin-right: auto;
+}
+.inquiry-send-button {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.4rem;
+}
+.inquiry-view-button {
+    background: #fff;
+    border-color: #17211d;
+    color: #17211d;
+}
+.inquiry-view-button:hover {
+    background: #17211d;
+    border-color: #17211d;
+    color: #fff;
+}
+
+[data-theme="dark"] .inquiry-detail-modal .modal-content {
+    background: var(--dashboard-surface);
+    color: var(--dashboard-text);
+}
+
+[data-theme="dark"] .inquiry-detail-modal .modal-header,
+[data-theme="dark"] .inquiry-detail-modal .modal-footer {
+    border-color: var(--dashboard-line);
+}
+[data-theme="dark"] .inquiry-detail-modal .modal-body small,
+[data-theme="dark"] .inquiry-detail-modal .modal-body strong {
+    color: var(--dashboard-text);
+}
+[data-theme="dark"] .inquiry-detail-modal .inquiry-message {
+    background: var(--dashboard-surface-2);
+    color: var(--dashboard-text);
+}
+[data-theme="dark"] .inquiry-detail-modal .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+[data-theme="dark"] .inquiry-view-button {
+    background: var(--dashboard-surface-2);
+    border-color: var(--dashboard-line);
+    color: var(--dashboard-text);
+}
+[data-theme="dark"] .inquiry-view-button:hover {
+    background: var(--green);
+    border-color: var(--green);
+    color: #102018;
+}
+
+@media (max-width: 800px) {
+    .inquiry-filter-form {
+        grid-template-columns: 1fr;
+    }
+
+}
+
+@media (max-width: 700px) {
+    .admin-table {
+        min-width: 620px;
+        table-layout: auto;
+    }
+}
+
+@media (max-width: 500px) {
+    .inquiry-details-grid {
+        grid-template-columns: 1fr;
+    }
+    .inquiry-action-button {
+        height: 32px;
+        justify-content: center;
+        padding: 0.35rem 0.5rem;
+        width: 32px;
+    }
+    .inquiry-action-button span {
+        display: none;
+    }
+    .inquiry-detail-modal .modal-dialog {
+        height: calc(100dvh - 1rem);
+        margin: 0.5rem;
+    }
+    .inquiry-detail-modal .modal-content {
+        height: 100%;
+    }
+    .inquiry-detail-modal .modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 1rem;
+    }
+    .inquiry-modal-footer {
+        flex: 0 0 auto;
+    }
+    .inquiry-modal-footer > button {
+        flex: 1 1 125px;
+        justify-content: center;
+        min-height: 38px;
+    }
+    .inquiry-modal-footer .btn-light {
+        margin-right: 0;
+    }
+    .inquiry-modal-footer .inquiry-save-button {
+        height: auto;
+        padding: 8px 12px;
+        width: auto;
+    }
+    .inquiry-modal-footer .inquiry-save-button span {
+        display: inline;
+    }
+}
+
+.admin-nav-button {
+    align-items: center;
+    background: var(--dashboard-surface-2);
+    border: 1px solid var(--green);
+    border-radius: 8px;
+    color: var(--dashboard-text);
+    display: inline-flex;
+    font-size: 0.7rem;
+    gap: 7px;
+    padding: 8px 10px;
+    text-decoration: none;
+}
+
+.admin-nav-button:hover {
+    background: var(--green);
+    color: #fff;
+}
+
+.admin-action-group {
+    align-items: center;
+    display: inline-flex;
+    gap: 5px;
+}
+
+.admin-icon-button {
+    align-items: center;
+    background: var(--dashboard-surface-2);
+    border: 1px solid var(--dashboard-line);
+    border-radius: 7px;
+    color: var(--green);
+    display: inline-flex;
+    height: 30px;
+    justify-content: center;
+    width: 30px;
+}
+
+.admin-icon-button:hover {
+    border-color: var(--green);
+}
+
+.admin-icon-button-danger {
+    color: var(--red);
+}
+
+.tenant-add-button,
+.tenant-edit-button {
+    align-items: center;
+    display: inline-flex;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+.tenant-add-button {
+    background: var(--green);
+    border: 1px solid var(--green);
+    border-radius: 8px;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 9px 13px;
+}
+
+.tenant-add-button:hover {
+    background: #125541;
+    color: #fff;
+}
+
+.tenant-edit-button {
+    background: transparent;
+    border: 0;
+    color: var(--green);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 4px;
+}
+
+.tenant-edit-button:hover {
+    color: #125541;
+}
+
+.revenue-stat-grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.overview-metric-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.billing-modal .modal-content {
+    border: 0;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+.billing-modal form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.billing-modal .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.billing-modal .modal-header,
+.billing-modal .modal-footer {
+    flex: 0 0 auto;
+}
+
+.billing-modal-header {
+    align-items: flex-start;
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--green) 11%, var(--dashboard-surface)),
+        var(--dashboard-surface)
+    );
+    border-bottom: 1px solid var(--dashboard-line);
+    padding: 22px 24px 18px;
+}
+
+.billing-modal-header .dashboard-kicker {
+    color: var(--green);
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+}
+
+.billing-modal-header h2 {
+    font-family: "DM Sans", sans-serif;
+    font-size: 1.45rem;
+    margin: 4px 0 3px;
+}
+
+.billing-modal-header p {
+    color: var(--dashboard-muted);
+    font-size: 0.76rem;
+    margin: 0;
+}
+
+.billing-modal-body {
+    padding: 22px 24px;
+}
+
+.billing-modal-summary,
+.billing-deadline-notice {
+    align-items: flex-start;
+    display: flex;
+    gap: 11px;
+}
+
+.billing-modal-summary {
+    background: var(--dashboard-surface-2);
+    border: 1px solid var(--dashboard-line);
+    border-radius: 11px;
+    margin-bottom: 18px;
+    padding: 12px;
+}
+
+.billing-modal-summary-icon {
+    align-items: center;
+    background: color-mix(in srgb, var(--green) 13%, transparent);
+    border-radius: 9px;
+    color: var(--green);
+    display: inline-flex;
+    flex: 0 0 auto;
+    height: 34px;
+    justify-content: center;
+    width: 34px;
+}
+
+.billing-modal-summary div,
+.billing-deadline-notice div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.billing-modal-summary strong,
+.billing-deadline-notice strong {
+    color: var(--dashboard-text);
+    font-size: 0.76rem;
+}
+
+.billing-modal-summary span,
+.billing-deadline-notice span {
+    color: var(--dashboard-muted);
+    font-size: 0.7rem;
+    line-height: 1.4;
+}
+
+.billing-core-fields {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(155px, 0.72fr) minmax(0, 1.28fr);
+}
+
+.billing-core-fields-single {
+    grid-template-columns: minmax(155px, 0.72fr);
+}
+
+.billing-core-fields label,
+.billing-charge-fields label {
+    color: var(--dashboard-muted);
+    display: flex;
+    flex-direction: column;
+    font-size: 0.7rem;
+    font-weight: 700;
+    gap: 5px;
+}
+
+.billing-form-message {
+    min-height: 17px;
+    margin: 8px 0 0;
+}
+
+.billing-charge-section {
+    border-top: 1px solid var(--dashboard-line);
+    margin-top: 16px;
+    padding-top: 16px;
+}
+
+.billing-charge-heading {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.billing-charge-heading div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.billing-charge-heading span {
+    color: var(--dashboard-text);
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.billing-charge-heading small {
+    color: var(--dashboard-muted);
+    font-size: 0.67rem;
+}
+
+.billing-charge-heading > i {
+    color: var(--green);
+    font-size: 1rem;
+}
+
+.billing-charge-fields {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.billing-deadline-notice {
+    background: color-mix(in srgb, #f0a43b 12%, var(--dashboard-surface));
+    border: 1px solid color-mix(in srgb, #f0a43b 38%, var(--dashboard-line));
+    border-radius: 10px;
+    margin-top: 18px;
+    padding: 11px 12px;
+}
+
+.billing-deadline-notice > i {
+    color: #bf7412;
+    margin-top: 2px;
+}
+
+.billing-edit-total {
+    align-items: center;
+    background: var(--dashboard-surface-2);
+    border: 1px solid var(--dashboard-line);
+    border-radius: 10px;
+    display: grid;
+    gap: 2px 12px;
+    grid-template-columns: 1fr auto;
+    margin-top: 18px;
+    padding: 12px 14px;
+}
+
+.billing-edit-total span,
+.billing-edit-total small {
+    color: var(--dashboard-muted);
+    font-size: 0.7rem;
+}
+
+.billing-edit-total strong {
+    color: var(--green);
+    font-size: 1.05rem;
+}
+
+.billing-edit-total small {
+    grid-column: 1 / -1;
+}
+
+.billing-modal-footer {
+    align-items: center;
+    background: var(--dashboard-surface-2);
+    border-top: 1px solid var(--dashboard-line);
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    padding: 14px 24px;
+}
+
+.billing-modal-footer > small {
+    color: var(--dashboard-muted);
+    font-size: 0.67rem;
+    line-height: 1.35;
+    max-width: 240px;
+}
+
+.billing-modal-footer > small i {
+    color: var(--green);
+    margin-right: 5px;
+}
+
+.billing-modal-footer > div {
+    display: flex;
+    gap: 8px;
+}
+
+.revenue-stat-grid .metric-card {
+    min-width: 0;
+}
+.revenue-stat-grid .metric-card strong {
+    overflow-wrap: anywhere;
+}
+[data-dashboard-view="revenue"],
+[data-dashboard-view="revenue"] > * {
+    min-width: 0;
+}
+
+.dashboard-summary-copy {
+    color: var(--dashboard-muted);
+    font-size: 0.8rem;
+    margin: 18px 0 28px;
+}
+
+.trend-chart-grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 14px;
+}
+.trend-chart-card {
+    min-height: 0;
+}
+.trend-chart-meta {
+    color: var(--dashboard-muted);
+    display: flex;
+    font-size: 0.7rem;
+    gap: 18px;
+    margin: -10px 0 10px;
+}
+.trend-chart-meta i {
+    font-size: 0.5rem;
+    margin-right: 5px;
+    vertical-align: middle;
+}
+.trend-revenue-dot {
+    color: var(--green);
+}
+.trend-tenant-dot {
+    color: var(--blue);
+}
+.trend-inactive-dot {
+    color: var(--red);
+}
+.trend-chart-wrap {
+    overflow-x: auto;
+}
+.trend-chart {
+    display: block;
+    height: auto;
+    width: 100%;
+}
+.trend-grid-line {
+    stroke: var(--dashboard-line);
+    stroke-width: 1;
+}
+.trend-line {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 3;
+    stroke-dasharray: 900;
+    stroke-dashoffset: 900;
+}
+.trend-line-revenue {
+    stroke: var(--green);
+}
+.trend-line-tenants {
+    stroke: var(--blue);
+}
+.trend-line-inactive {
+    stroke: var(--red);
+    stroke-dasharray: 7 5;
+}
+.trend-point {
+    opacity: 0;
+    stroke: var(--dashboard-surface);
+    stroke-width: 2;
+}
+.trend-point-revenue {
+    fill: var(--green);
+    cursor: help;
+}
+.trend-point-revenue:focus {
+    outline: none;
+    r: 7;
+    stroke: var(--dashboard-surface);
+    stroke-width: 3;
+}
+.trend-point-tenants {
+    fill: var(--blue);
+}
+.trend-point-inactive {
+    fill: var(--red);
+}
+.trend-axis-label {
+    fill: var(--dashboard-muted);
+    font-family: "DM Sans", sans-serif;
+    font-size: 11px;
+}
+.trend-chart-card.is-animated .trend-line {
+    animation: draw-trend-line 900ms ease-out forwards;
+}
+.trend-chart-card.is-animated .trend-point {
+    animation: reveal-trend-point 180ms ease-out forwards;
+}
+.trend-chart-card.is-animated .trend-point:nth-of-type(5) {
+    animation-delay: 160ms;
+}
+.trend-chart-card.is-animated .trend-point:nth-of-type(6) {
+    animation-delay: 300ms;
+}
+.trend-chart-card.is-animated .trend-point:nth-of-type(7) {
+    animation-delay: 440ms;
+}
+.trend-chart-card.is-animated .trend-point:nth-of-type(8) {
+    animation-delay: 580ms;
+}
+@keyframes draw-trend-line {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+@keyframes reveal-trend-point {
+    to {
+        opacity: 1;
+    }
+}
+
+@property --pie-progress {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+.occupancy-pie-layout {
+    align-items: center;
+    display: flex;
+    gap: 28px;
+    justify-content: center;
+    min-height: 220px;
+}
+.occupancy-pie {
+    --pie-progress: var(--vacant-percent);
+    align-items: center;
+    background: conic-gradient(
+        var(--dashboard-surface-2) 0%,
+        var(--dashboard-surface-2) calc(var(--pie-progress) * 1%),
+        var(--green) calc(var(--pie-progress) * 1%),
+        var(--green) 100%
+    );
+    border-radius: 50%;
+    display: flex;
+    height: 178px;
+    justify-content: center;
+    position: relative;
+    width: 178px;
+}
+.occupancy-pie::before {
+    background: var(--dashboard-surface);
+    border-radius: inherit;
+    content: "";
+    height: 126px;
+    position: absolute;
+    width: 126px;
+}
+.occupancy-pie > div {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+.occupancy-pie strong {
+    font-size: 1.38rem;
+}
+.occupancy-pie small,
+.occupancy-legend small {
+    color: var(--dashboard-muted);
+    font-size: 0.68rem;
+}
+.occupancy-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+.occupancy-legend span {
+    font-size: 0.76rem;
+}
+.occupancy-legend i {
+    font-size: 0.55rem;
+    margin-right: 7px;
+}
+.occupancy-vacant-dot {
+    color: var(--dashboard-surface-2);
+}
+.occupancy-occupied-dot {
+    color: var(--green);
+}
+.occupancy-chart-card.is-animated .occupancy-pie {
+    animation: fill-occupancy 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes fill-occupancy {
+    from {
+        --pie-progress: 0;
+    }
+    to {
+        --pie-progress: var(--vacant-percent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .occupancy-chart-card.is-animated .occupancy-pie {
+        animation: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .occupancy-pie-layout {
+        align-items: center;
+        flex-direction: column;
+        gap: 16px;
+    }
+}
+
+.revenue-page-heading {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: space-between;
+}
+.revenue-page-heading > div {
+    min-width: 0;
+}
+.revenue-page-heading .tenant-add-button {
+    flex: 0 0 auto;
+    max-width: 100%;
+}
+.revenue-report-button {
+    display: inline-flex !important;
+}
+.revenue-page-heading h2 {
+    font-family: "DM Sans", sans-serif;
+    font-size: 1.45rem;
+    margin: 5px 0 0;
+}
+.annual-revenue-chart-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+}
+.report-preview {
+    background: var(--dashboard-surface-2);
+    border: 1px solid var(--dashboard-line);
+    border-radius: 10px;
+    margin-top: 20px;
+    padding: 16px;
+}
+.report-preview h3 {
+    font-family: "DM Sans", sans-serif;
+    font-size: 1.15rem;
+    margin: 6px 0 14px;
+}
+.report-preview-grid {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.report-preview-grid span {
+    color: var(--dashboard-muted);
+    display: flex;
+    flex-direction: column;
+    font-size: 0.7rem;
+    gap: 3px;
+}
+.report-preview-grid strong {
+    color: var(--dashboard-text);
+    font-size: 0.9rem;
+}
+.report-preview-message {
+    color: var(--dashboard-muted);
+    font-size: 0.74rem;
+    margin: 14px 0 0;
+}
+.report-tenant-preview {
+    margin-top: 18px;
+}
+.report-tenant-preview h4 {
+    font-size: 0.78rem;
+    margin: 16px 0 8px;
+}
+.report-tenant-preview table {
+    font-size: 0.7rem;
+    width: 100%;
+}
+.report-tenant-preview th,
+.report-tenant-preview td {
+    padding: 7px;
+}
+
+.revenue-report-modal .modal-dialog {
+    height: min(860px, calc(100dvh - 3.5rem));
+}
+
+.revenue-report-modal .modal-content {
+    background: var(--dashboard-surface);
+    color: var(--dashboard-text);
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
+}
+
+.revenue-report-modal form {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.revenue-report-modal .modal-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: scroll;
+    overscroll-behavior: contain;
+}
+
+.revenue-report-modal .modal-header,
+.revenue-report-modal .modal-footer {
+    flex: 0 0 auto;
+}
+.report-preview-grid > span,
+.report-preview-grid strong,
+.report-tenant-preview td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.report-tenant-preview .table-responsive {
+    border: 1px solid var(--dashboard-line);
+    border-radius: 7px;
+    max-width: 100%;
+    overflow-x: auto;
+}
+.report-tenant-preview table {
+    min-width: 430px;
+}
+
+.room-modal .modal-content {
+    background: var(--dashboard-surface);
+    color: var(--dashboard-text);
+}
+[data-theme="dark"] .room-modal .btn-close,
+[data-theme="dark"] .revenue-report-modal .btn-close,
+[data-theme="dark"] .billing-modal .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+.overview-link {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    color: var(--green);
+    display: inline-flex;
+    font-size: 0.72rem;
+    font-weight: 700;
+    gap: 6px;
+    padding: 3px 0;
+}
+
+.attention-list,
+.overview-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.attention-item,
+.overview-list-row {
+    align-items: center;
+    border-top: 1px solid var(--dashboard-line);
+    display: flex;
+    gap: 11px;
+    min-height: 58px;
+    padding: 10px 0;
+}
+
+.attention-item {
+    background: transparent;
+    border-bottom: 0;
+    border-left: 0;
+    border-right: 0;
+    color: var(--dashboard-text);
+    text-align: left;
+    width: 100%;
+}
+
+.attention-item > i:first-child,
+.activity-overview-row > i {
+    color: var(--yellow);
+    font-size: 1rem;
+}
+
+.attention-item span,
+.overview-list-row > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.attention-item strong,
+.overview-list-row strong {
+    font-size: 0.76rem;
+}
+.attention-item small,
+.overview-list-row small {
+    color: var(--dashboard-muted);
+    font-size: 0.66rem;
+}
+
+.summary-table {
+    min-width: 0;
+}
+.summary-table .is-selected td {
+    background: var(--dashboard-surface-2);
+    color: var(--dashboard-text);
+    font-weight: 700;
+}
+
+.revenue-filter select {
+    background: var(--dashboard-surface);
+    border: 1px solid var(--dashboard-line);
+    border-radius: 7px;
+    color: var(--dashboard-text);
+    font: inherit;
+    font-size: 0.72rem;
+    padding: 7px 28px 7px 9px;
+}
+
+.annual-revenue-chart {
+    align-items: end;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(12, minmax(34px, 1fr));
+    height: 260px;
+    overflow-x: auto;
+    padding-top: 16px;
+}
+
+.annual-revenue-bar {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    justify-content: end;
+    min-width: 34px;
+}
+.annual-revenue-bar strong {
+    color: var(--dashboard-muted);
+    font-size: 0.58rem;
+    margin-bottom: 6px;
+    white-space: nowrap;
+}
+.annual-revenue-zero {
+    color: var(--dashboard-muted);
+    font-size: 0.58rem;
+    margin-bottom: 6px;
+}
+.annual-revenue-bar-track {
+    align-items: end;
+    background: transparent;
+    border-radius: 6px 6px 2px 2px;
+    display: flex;
+    height: 180px;
+    overflow: hidden;
+    width: 100%;
+}
+.annual-revenue-bar-track span {
+    background: var(--green);
+    border-radius: inherit;
+    display: block;
+    transition: height 0.35s ease;
+    width: 100%;
+}
+.annual-revenue-bar small {
+    color: var(--dashboard-muted);
+    font-size: 0.62rem;
+    margin-top: 7px;
+}
+
+.room-delete-button {
+    background: transparent;
+    border: 0;
+    color: var(--red);
+    font-size: 0.74rem;
+    padding: 4px;
+}
+
+.room-card-grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+}
+
+.room-management-card {
+    border: 1px solid var(--dashboard-line);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px;
+}
+
+.room-management-heading,
+.room-management-actions {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+}
+
+.room-management-heading h3 {
+    font-family: "DM Sans", sans-serif;
+    font-size: 1.1rem;
+    margin: 5px 0 0;
+}
+
+.room-management-address,
+.room-management-details {
+    color: var(--dashboard-muted);
+    font-size: 0.72rem;
+    margin: 0;
+}
+
+.room-management-address i,
+.room-management-details i {
+    color: var(--green);
+    margin-right: 6px;
+}
+
+.room-management-details {
+    display: grid;
+    gap: 8px;
+}
+
+.room-modal-form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+.room-modal .modal-body {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.tenant-modal .modal-content {
+    background: var(--dashboard-surface);
+    color: var(--dashboard-text);
+}
+
+.tenant-id-card {
+    background: linear-gradient(145deg, var(--dashboard-surface), var(--dashboard-bg));
+    border: 1px solid var(--dashboard-line);
+    border-radius: 18px;
+    padding: 18px;
+}
+
+.tenant-id-card-heading {
+    align-items: center;
+    border-bottom: 1px solid var(--dashboard-line);
+    display: flex;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 15px;
+}
+
+.tenant-id-card-mark {
+    align-items: center;
+    background: var(--dashboard-surface-2);
+    border-radius: 14px;
+    color: var(--green);
+    display: inline-flex;
+    flex: 0 0 46px;
+    font-size: 1.35rem;
+    height: 46px;
+    justify-content: center;
+}
+
+.tenant-id-card-title {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.tenant-id-card-title span {
+    color: var(--dashboard-muted);
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+}
+
+.tenant-id-card-title strong {
+    color: var(--dashboard-text);
+    font-size: 1rem;
+}
+
+.tenant-id-card-status {
+    background: var(--dashboard-surface-2);
+    border-radius: 999px;
+    color: var(--green);
+    font-size: 0.72rem;
+    font-weight: 700;
+    margin-left: auto;
+    padding: 6px 10px;
+    white-space: nowrap;
+}
+
+.tenant-id-photo-upload {
+    margin: 0 auto 4px;
+    max-width: 430px;
+    width: 100%;
+}
+
+.tenant-id-card-edit {
+    padding: 0;
+}
+
+.tenant-modal-form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.sidebar-avatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.tenant-modal .modal-body {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.sidebar-nav-divider {
+    border: 0;
+    border-top: 1px solid var(--dashboard-line);
+    margin: 12px 10px;
+    opacity: 1;
+    width: auto;
+}
+
+.admin-management-grid {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
+.admin-management-card {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.admin-remove-button {
+    color: #a76258;
+}
+.admin-remove-button:hover {
+    color: #7e3e36;
+}
+
+.admin-management-panel .card-heading {
+    gap: 10px;
+}
+
+.directory-actions {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    margin-left: auto;
+}
+
+.directory-actions .dashboard-search {
+    max-width: 260px;
+}
+
+.admin-management-card .form-control {
+    max-width: 100%;
+}
+
+.admin-management-card .row {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.admin-management-card .row > * {
+    min-width: 0;
+}
+
+.admin-table-wrap {
+    overflow-x: auto;
+}
+
+.admin-table {
+    border-collapse: collapse;
+    min-width: 620px;
+    width: 100%;
+}
+
+.admin-accounts-page .dashboard-main,
+.admin-accounts-page .dashboard-card {
+    min-width: 0;
+    width: 100%;
+}
+
+.admin-table th {
+    color: var(--dashboard-muted);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 0 10px 12px;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.admin-table td {
+    border-top: 1px solid var(--dashboard-line);
+    font-size: 0.74rem;
+    padding: 13px 10px;
+    vertical-align: middle;
+}
+
+.admin-table td:first-child,
+.admin-table th:first-child {
+    padding-left: 0;
+}
+
+.admin-table td:last-child,
+.admin-table th:last-child {
+    padding-right: 0;
+    text-align: right;
+}
+
+.table-primary-text {
+    color: var(--dashboard-text);
+    display: block;
+    font-weight: 700;
+}
+
+.table-secondary-text {
+    color: var(--dashboard-muted);
+    display: block;
+    font-size: 0.65rem;
+    margin-top: 3px;
+}
+
+.admin-status {
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 0.62rem;
+    padding: 5px 9px;
+    white-space: nowrap;
+}
+
+.admin-status-active,
+.admin-status-paid,
+.admin-status-resolved,
+.admin-status-occupied {
+    background: rgba(23, 107, 82, 0.12);
+    color: var(--green);
+}
+
+.admin-status-unpaid,
+.admin-status-partial,
+.admin-status-pending,
+.admin-status-in-progress,
+.admin-status-vacant {
+    background: rgba(242, 201, 76, 0.18);
+    color: #876b00;
+}
+
+.admin-status-overdue,
+.admin-status-rejected,
+.admin-status-full,
+.admin-status-inactive {
+    background: rgba(167, 98, 88, 0.14);
+    color: var(--red);
+}
+
+.overdue-reminder-button {
+    align-items: center;
+    background: rgba(167, 98, 88, 0.1);
+    border: 1px solid rgba(167, 98, 88, 0.35);
+    border-radius: 7px;
+    color: var(--red);
+    display: inline-flex;
+    font-size: 0.72rem;
+    font-weight: 700;
+    gap: 6px;
+    padding: 6px 8px;
+}
+
+.overdue-reminder-button:hover {
+    background: var(--red);
+    color: #fff;
+}
+
+.admin-summary {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 14px;
+}
+
+.admin-summary-item {
+    align-items: center;
+    border-top: 1px solid var(--dashboard-line);
+    display: flex;
+    gap: 12px;
+    padding-top: 14px;
+}
+
+.admin-summary-item i {
+    align-items: center;
+    background: var(--dashboard-surface-2);
+    border-radius: 10px;
+    color: var(--green);
+    display: inline-flex;
+    height: 34px;
+    justify-content: center;
+    width: 34px;
+}
+
+.admin-summary-item strong,
+.admin-summary-item small {
+    display: block;
+}
+
+.admin-summary-item strong {
+    font-size: 1rem;
+}
+
+.admin-summary-item small {
+    color: var(--dashboard-muted);
+    font-size: 0.65rem;
+    margin-top: 3px;
+}
+
+.admin-progress {
+    background: var(--dashboard-line);
+    border-radius: 999px;
+    height: 7px;
+    margin-top: 13px;
+    overflow: hidden;
+}
+
+.admin-progress span {
+    background: var(--green);
+    border-radius: inherit;
+    display: block;
+    height: 100%;
+}
+
+.admin-room-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.admin-room-card + .admin-room-card {
+    border-top: 1px solid var(--dashboard-line);
+    margin-top: 13px;
+    padding-top: 13px;
+}
+
+.admin-room-heading {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+}
+
+.admin-room-heading strong {
+    font-size: 0.82rem;
+}
+
+.admin-room-heading small {
+    color: var(--dashboard-muted);
+    font-size: 0.66rem;
+}
+
+.admin-room-meta {
+    color: var(--dashboard-muted);
+    display: flex;
+    font-size: 0.66rem;
+    justify-content: space-between;
+}
+
+@media (max-width: 900px) {
+    .admin-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-management-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-accounts-page .dashboard-grid-primary {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .overview-metric-grid,
+    .revenue-stat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .trend-chart-grid {
+        grid-template-columns: 1fr;
+    }
+    .trend-chart {
+        min-width: 0;
+    }
+    .trend-chart-meta {
+        flex-wrap: wrap;
+    }
+    .annual-revenue-chart {
+        gap: 4px;
+        grid-template-columns: repeat(12, minmax(25px, 1fr));
+    }
+    .annual-revenue-bar {
+        min-width: 25px;
+    }
+    .annual-revenue-bar strong {
+        font-size: 0.52rem;
+        transform: rotate(-35deg);
+        transform-origin: center;
+    }
+    .annual-revenue-bar-track {
+        height: 155px;
+    }
+}
+
+@media (max-width: 700px) {
+    .dashboard-main {
+        overflow-x: hidden;
+    }
+
+    .dashboard-grid-primary {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-management-card {
+        padding: 16px;
+    }
+
+    .admin-management-panel .card-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .directory-actions {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .directory-actions .dashboard-search {
+        flex: 1 1 auto;
+        max-width: none;
+    }
+
+    .directory-actions .tenant-add-button {
+        justify-content: center;
+        width: auto;
+    }
+
+    .tenant-modal .modal-dialog {
+        height: calc(100dvh - 1rem);
+        margin: 0.5rem;
+    }
+
+    .tenant-modal .modal-content {
+        height: 100%;
+    }
+
+    .room-modal .modal-dialog {
+        height: calc(100dvh - 1rem);
+        margin: 0.5rem;
+    }
+    .room-modal .modal-content {
+        height: 100%;
+    }
+
+    .tenant-modal .modal-header,
+    .tenant-modal .modal-footer,
+    .room-modal .modal-header,
+    .room-modal .modal-footer {
+        flex: 0 0 auto;
+    }
+
+    [data-dashboard-view="revenue"] .card-heading,
+    [data-dashboard-view="billings"] > .card-heading {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .revenue-page-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .revenue-page-heading .revenue-report-button {
+        display: inline-flex !important;
+        height: auto;
+        justify-content: center;
+        min-height: 40px;
+        padding: 9px 13px;
+        width: 100%;
+    }
+
+    .revenue-page-heading .revenue-report-button span {
+        display: inline !important;
+    }
+
+    [data-dashboard-view="billings"] > .card-heading .tenant-add-button {
+        height: auto;
+        justify-content: center;
+        min-height: 40px;
+        padding: 9px 13px;
+        width: 100%;
+    }
+
+    [data-dashboard-view="billings"] > .card-heading .tenant-add-button span {
+        display: inline;
+    }
+
+    .revenue-filter,
+    .revenue-filter select {
+        width: 100%;
+    }
+
+    .annual-revenue-chart {
+        gap: 3px;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        height: 205px;
+        min-width: 0;
+        padding: 12px 0 0;
+        width: 100%;
+    }
+
+    .annual-revenue-bar {
+        min-width: 0;
+    }
+    .annual-revenue-bar strong,
+    .annual-revenue-zero {
+        font-size: 0.46rem;
+        margin-bottom: 4px;
+    }
+    .annual-revenue-bar-track {
+        height: 125px;
+    }
+    .annual-revenue-bar small {
+        font-size: 0.5rem;
+        margin-top: 5px;
+        white-space: nowrap;
+    }
+
+    .revenue-report-modal .modal-dialog,
+    .billing-modal .modal-dialog {
+        height: calc(100dvh - 1rem);
+        margin: 0.5rem;
+    }
+    .revenue-report-modal .modal-content,
+    .billing-modal .modal-content {
+        height: 100%;
+        max-height: none;
+        overflow: hidden;
+    }
+    .revenue-report-modal form,
+    .billing-modal form {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+    }
+    .revenue-report-modal .modal-body,
+    .billing-modal .modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .revenue-report-modal .modal-header,
+    .revenue-report-modal .modal-footer,
+    .billing-modal .modal-header,
+    .billing-modal .modal-footer {
+        align-items: stretch;
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .revenue-report-modal .modal-footer > *,
+    .billing-modal .modal-footer > * {
+        flex: 1 1 130px;
+    }
+    .billing-modal .modal-footer .tenant-add-button {
+        height: auto;
+        justify-content: center;
+        min-height: 38px;
+        padding: 8px 12px;
+        width: auto;
+    }
+    .billing-modal .modal-footer .tenant-add-button span {
+        display: inline;
+    }
+    .billing-modal-header,
+    .billing-modal-body,
+    .billing-modal-footer {
+        padding-left: 18px;
+        padding-right: 18px;
+    }
+
+    .cash-billing-details {
+        grid-template-columns: 1fr;
+    }
+    .billing-core-fields,
+    .billing-charge-fields {
+        grid-template-columns: 1fr;
+    }
+    .billing-modal-footer > small {
+        max-width: none;
+    }
+    .billing-modal-footer > div {
+        display: flex;
+        gap: 8px;
+    }
+    .billing-modal-footer > div > * {
+        flex: 1 1 0;
+    }
+    .report-preview {
+        margin-top: 14px;
+        padding: 12px;
+    }
+    .report-preview-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .tenant-add-button {
+        height: 34px;
+        justify-content: center;
+        padding: 7px;
+        width: 34px;
+    }
+
+    .tenant-add-button span {
+        display: none;
+    }
+}
+
+@media (max-width: 460px) {
+    .billing-panel-fab {
+        bottom: 18px;
+        right: 18px;
+    }
+}
+
+@media (max-width: 520px) {
+    .overview-metric-grid,
+    .revenue-stat-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 700px) {
+    .admin-nav-button {
+        height: 34px;
+        justify-content: center;
+        padding: 7px;
+        width: 34px;
+    }
+
+    .admin-nav-button span {
+        display: none;
+    }
+
+    .admin-nav-button i {
+        margin: 0;
+    }
+
+    .admin-table {
+        min-width: 620px;
+        table-layout: auto;
+    }
+
+    .admin-table th,
+    .admin-table td {
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+}

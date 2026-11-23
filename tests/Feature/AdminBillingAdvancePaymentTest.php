@@ -1,0 +1,185 @@
+<?php
+
+use App\Mail\AdvancePaymentMail;
+use App\Mail\BillingCreatedMail;
+use App\Mail\PaymentReceiptMail;
+use App\Models\Accounts;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    $this->withoutVite();
+
+    Schema::create('accounts', function (Blueprint $table): void {
+        $table->increments('user_id');
+        $table->string('name');
+        $table->string('username');
+        $table->string('password');
+        $table->string('role');
+        $table->unsignedInteger('tenant_id')->nullable();
+        $table->unsignedInteger('admin_id')->nullable();
+    });
+    Schema::create('rooms', function (Blueprint $table): void {
+        $table->increments('room_id');
+        $table->string('room_number');
+        $table->decimal('rent_price', 10, 2);
+    });
+    Schema::create('tenants', function (Blueprint $table): void {
+        $table->increments('tenant_id');
+        $table->string('tenant_name');
+        $table->string('tenant_email');
+        $table->unsignedInteger('room_id');
+        $table->date('move_in_date')->nullable();
+        $table->string('status');
+    });
+    Schema::create('billings', function (Blueprint $table): void {
+        $table->increments('billing_id');
+        $table->unsignedInteger('tenant_id');
+        $table->unsignedInteger('room_id');
+        $table->date('billing_date');
+        $table->decimal('rent_amount', 10, 2);
+        $table->decimal('water_bill', 10, 2)->default(0);
+        $table->decimal('electricity_bill', 10, 2)->default(0);
+        $table->decimal('others', 10, 2)->default(0);
+        $table->text('others_description')->nullable();
+        $table->decimal('amount_paid', 10, 2)->default(0);
+        $table->date('last_pay_date')->nullable();
+        $table->string('payment_method')->nullable();
+        $table->string('status')->nullable();
+    });
+    Schema::create('advance_payments', function (Blueprint $table): void {
+        $table->increments('advance_payment_id');
+        $table->unsignedInteger('tenant_id');
+        $table->decimal('amount', 10, 2);
+        $table->date('payment_date')->nullable();
+    });
+    Schema::create('transaction_log', function (Blueprint $table): void {
+        $table->increments('t_id');
+        $table->unsignedInteger('tenant_id')->nullable();
+        $table->unsignedInteger('billing_id')->nullable();
+        $table->decimal('amount', 10, 2)->nullable();
+        $table->dateTime('transaction_date')->nullable();
+        $table->text('message')->nullable();
+    });
+});
+
+function createAdvanceBillingOwner(): Accounts
+{
+    return Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+}
+
+function createAdvanceBillingTenant(float $rent = 5000): int
+{
+    $roomId = DB::table('rooms')->insertGetId([
+        'room_number' => '101',
+        'rent_price' => $rent,
+    ]);
+
+    return DB::table('tenants')->insertGetId([
+        'tenant_name' => 'Advance Tenant',
+        'tenant_email' => 'advance@example.test',
+        'room_id' => $roomId,
+        'move_in_date' => '2026-01-01',
+        'status' => 'Active',
+    ]);
+}
+
+test('automatically applies partial advance credit and sends billing and receipt emails', function (): void {
+    Mail::fake();
+    $owner = createAdvanceBillingOwner();
+    $tenantId = createAdvanceBillingTenant();
+    DB::table('advance_payments')->insert([
+        'tenant_id' => $tenantId,
+        'amount' => 2000,
+        'payment_date' => '2026-11-20',
+    ]);
+
+    $this->actingAs($owner)->post(route('admin.billings.store'), [
+        'tenant_id' => $tenantId,
+        'billing_date' => '2026-11-23',
+        'water_bill' => 100,
+        'electricity_bill' => 200,
+        'others' => 0,
+    ])->assertRedirect(route('admin.dashboard').'#billings');
+
+    $this->assertDatabaseHas('billings', [
+        'tenant_id' => $tenantId,
+        'amount_paid' => 2000,
+        'payment_method' => 'advance payment',
+        'status' => 'partial',
+    ]);
+    $this->assertDatabaseMissing('advance_payments', [
+        'tenant_id' => $tenantId,
+        'amount' => 2000,
+    ]);
+    $this->assertDatabaseHas('transaction_log', [
+        'tenant_id' => $tenantId,
+        'amount' => 2000,
+        'message' => 'Partial payment received through advance payment.',
+    ]);
+    Mail::assertSent(BillingCreatedMail::class, 1);
+    Mail::assertSent(PaymentReceiptMail::class, 1);
+});
+
+test('automatically applies full advance credit and keeps the remaining credit', function (): void {
+    Mail::fake();
+    $owner = createAdvanceBillingOwner();
+    $tenantId = createAdvanceBillingTenant(5000);
+    DB::table('advance_payments')->insert([
+        'tenant_id' => $tenantId,
+        'amount' => 6000,
+        'payment_date' => '2026-11-20',
+    ]);
+
+    $this->actingAs($owner)->post(route('admin.billings.store'), [
+        'tenant_id' => $tenantId,
+        'billing_date' => '2026-11-23',
+        'water_bill' => 100,
+        'electricity_bill' => 200,
+        'others' => 0,
+    ]);
+
+    $this->assertDatabaseHas('billings', [
+        'tenant_id' => $tenantId,
+        'amount_paid' => 5300,
+        'payment_method' => 'advance payment',
+        'status' => 'paid',
+    ]);
+    $this->assertDatabaseHas('advance_payments', [
+        'tenant_id' => $tenantId,
+        'amount' => 700,
+    ]);
+    $this->assertDatabaseHas('transaction_log', [
+        'tenant_id' => $tenantId,
+        'amount' => 5300,
+        'message' => 'Full payment received through advance payment.',
+    ]);
+});
+
+test('emails the tenant when an advance cash payment is recorded', function (): void {
+    Mail::fake();
+    $owner = createAdvanceBillingOwner();
+    $tenantId = createAdvanceBillingTenant();
+
+    $this->actingAs($owner)->post(route('admin.advance-payments.store'), [
+        'tenant_id' => $tenantId,
+        'amount' => 1500,
+        'payment_date' => '2026-11-23',
+    ]);
+
+    $this->assertDatabaseHas('advance_payments', [
+        'tenant_id' => $tenantId,
+        'amount' => 1500,
+    ]);
+    Mail::assertSent(AdvancePaymentMail::class, 1);
+});

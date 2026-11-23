@@ -1,0 +1,614 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Mail\AdvancePaymentMail;
+use App\Mail\BillingCreatedMail;
+use App\Mail\OverdueBillingReminderMail;
+use App\Services\PaymentReceiptService;
+use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+class AdminBillingController extends Controller
+{
+    public function __construct(private PaymentReceiptService $paymentReceiptService) {}
+
+    public function store(Request $request): RedirectResponse
+    {
+        abort_unless(in_array($request->user()?->role, ['admin', 'owner'], true), 403);
+
+        $validated = $request->validate([
+            'tenant_id' => ['required', 'integer', 'exists:tenants,tenant_id'],
+            'billing_date' => ['required', 'date'],
+            'water_bill' => ['nullable', 'numeric', 'min:0'],
+            'electricity_bill' => ['nullable', 'numeric', 'min:0'],
+            'others' => ['nullable', 'numeric', 'min:0'],
+            'others_description' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $tenant = DB::table('tenants')
+            ->join('rooms', 'rooms.room_id', '=', 'tenants.room_id')
+            ->select('tenants.tenant_id', 'tenants.tenant_name', 'tenants.tenant_email', 'tenants.room_id', 'tenants.move_in_date', 'tenants.status', 'rooms.room_number', 'rooms.rent_price')
+            ->where('tenants.tenant_id', $validated['tenant_id'])
+            ->first();
+        $billingDate = Carbon::parse($validated['billing_date']);
+
+        if (! $tenant || $tenant->status !== 'Active') {
+            return back()->withInput()->withErrors(['tenant_id' => 'Select an active tenant.']);
+        }
+
+        $duplicateExists = DB::table('billings')
+            ->where('tenant_id', $tenant->tenant_id)
+            ->whereYear('billing_date', $billingDate->year)
+            ->whereMonth('billing_date', $billingDate->month)
+            ->exists();
+        if ($duplicateExists) {
+            return back()->withInput()->withErrors(['billing_date' => 'A billing already exists for this tenant this month.']);
+        }
+
+        $billing = [
+            'billing_date' => $billingDate->toDateString(),
+            'rent_amount' => (float) $tenant->rent_price,
+            'water_bill' => (float) ($validated['water_bill'] ?? 0),
+            'electricity_bill' => (float) ($validated['electricity_bill'] ?? 0),
+            'others' => (float) ($validated['others'] ?? 0),
+            'others_description' => $validated['others_description'] ?? null,
+        ];
+
+        try {
+            $createdBilling = DB::transaction(function () use ($request, $tenant, $billing): object {
+                if (DB::connection()->getDriverName() === 'mysql') {
+                    DB::statement('SET @current_user_id = ?', [$request->user()->getKey()]);
+                }
+
+                try {
+                    $billingId = DB::table('billings')->insertGetId([
+                        'tenant_id' => $tenant->tenant_id,
+                        'room_id' => $tenant->room_id,
+                        ...$billing,
+                        'amount_paid' => 0,
+                        'status' => 'unpaid',
+                    ]);
+
+                    $billingTotal = (float) $billing['rent_amount']
+                        + (float) $billing['water_bill']
+                        + (float) $billing['electricity_bill']
+                        + (float) $billing['others'];
+                    $advanceApplied = $this->applyAdvanceCredit(
+                        $tenant->tenant_id,
+                        $billingId,
+                        $billingTotal,
+                        $billing['billing_date'],
+                    );
+
+                    try {
+                        $pendingMail = Mail::to($tenant->tenant_email);
+                        $billingAuditAddress = config('mail.billing_audit_address');
+
+                        if ($billingAuditAddress && strcasecmp($billingAuditAddress, $tenant->tenant_email) !== 0) {
+                            $pendingMail->bcc($billingAuditAddress);
+                        }
+
+                        $sentMessage = $pendingMail->send(new BillingCreatedMail($tenant, $billing));
+                        Log::info('Billing email sent.', [
+                            'tenant_id' => $tenant->tenant_id,
+                            'billing_id' => $billingId,
+                            'billing_date' => $billing['billing_date'],
+                            'mailer' => config('mail.default'),
+                            'audit_copy_sent' => (bool) $billingAuditAddress,
+                            'advance_applied' => $advanceApplied,
+                            'message_id' => $sentMessage?->getMessageId(),
+                        ]);
+                    } catch (Throwable $exception) {
+                        Log::error('Billing email could not be sent.', [
+                            'tenant_id' => $tenant->tenant_id,
+                            'billing_id' => $billingId,
+                            'exception' => $exception,
+                        ]);
+
+                        throw $exception;
+                    }
+                } finally {
+                    if (DB::connection()->getDriverName() === 'mysql') {
+                        DB::statement('SET @current_user_id = NULL');
+                    }
+                }
+
+                return (object) ['billing_id' => $billingId, 'advance_applied' => $advanceApplied];
+            });
+        } catch (Throwable $exception) {
+            Log::error('Billing could not be created.', [
+                'tenant_id' => $tenant->tenant_id,
+                'exception' => $exception,
+            ]);
+
+            return back()->withInput()->withErrors(['tenant_id' => $this->billingMailErrorMessage($exception)]);
+        }
+
+        $receiptSent = $createdBilling->advance_applied > 0
+            ? $this->paymentReceiptService->send($createdBilling->billing_id, $createdBilling->advance_applied)
+            : true;
+
+        return redirect()->route('admin.dashboard')->withFragment('billings')->with(
+            $createdBilling->advance_applied > 0
+                ? ($receiptSent ? 'success' : 'warning')
+                : 'success',
+            $createdBilling->advance_applied > 0
+                ? ($receiptSent
+                    ? 'Billing created, advance payment applied, and both emails sent successfully.'
+                    : 'Billing created and advance payment applied, but the advance payment receipt could not be emailed.')
+                : 'Billing created and email sent successfully.',
+        );
+    }
+
+    public function update(Request $request, int $billingId): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+        $billing = DB::table('billings')->where('billing_id', $billingId)->first();
+        abort_unless($billing, 404);
+        $validated = $this->validateBilling($request, (float) $billing->rent_amount);
+        $total = (float) $validated['rent_amount'] + (float) $validated['water_bill'] + (float) $validated['electricity_bill'] + (float) $validated['others'];
+
+        if ((float) $billing->amount_paid > $total) {
+            return back()->withInput()->withErrors(['rent_amount' => 'The total amount cannot be lower than the amount already paid.']);
+        }
+
+        DB::transaction(function () use ($request, $billingId, $billing, $validated, $total): void {
+            DB::statement('SET @current_user_id = ?', [$request->user()->getKey()]);
+
+            try {
+                DB::table('billings')->where('billing_id', $billingId)->update([
+                    ...$validated,
+                    'status' => $this->billingStatus($billing->amount_paid, $total, $validated['billing_date']),
+                ]);
+            } finally {
+                DB::statement('SET @current_user_id = NULL');
+            }
+        });
+
+        return redirect()->route('admin.dashboard')->withFragment('billings')->with('success', 'Billing updated successfully.');
+    }
+
+    public function destroy(Request $request, int $billingId): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+
+        DB::transaction(function () use ($request, $billingId): void {
+            DB::statement('SET @current_user_id = ?', [$request->user()->getKey()]);
+
+            try {
+                DB::table('billings')->where('billing_id', $billingId)->delete();
+            } finally {
+                DB::statement('SET @current_user_id = NULL');
+            }
+        });
+
+        return redirect()->route('admin.dashboard')->withFragment('billings')->with('success', 'Billing deleted.');
+    }
+
+    public function sendOverdueReminder(Request $request, int $billingId): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+
+        $billing = DB::table('billings')
+            ->join('tenants', 'tenants.tenant_id', '=', 'billings.tenant_id')
+            ->join('rooms', 'rooms.room_id', '=', 'billings.room_id')
+            ->select('billings.*', 'tenants.tenant_name', 'tenants.tenant_email', 'rooms.room_number')
+            ->where('billings.billing_id', $billingId)
+            ->first();
+        abort_unless($billing, 404);
+
+        if ($billing->status !== 'overdue') {
+            return redirect()->route('admin.dashboard')->withFragment('overdue-billings')->with('error', 'Only overdue billings can receive an overdue reminder.');
+        }
+
+        try {
+            $pendingMail = Mail::to($billing->tenant_email);
+            $billingAuditAddress = config('mail.billing_audit_address');
+
+            if ($billingAuditAddress && strcasecmp($billingAuditAddress, $billing->tenant_email) !== 0) {
+                $pendingMail->bcc($billingAuditAddress);
+            }
+
+            $sentMessage = $pendingMail->send(new OverdueBillingReminderMail($billing));
+            Log::info('Overdue billing reminder sent.', [
+                'billing_id' => $billing->billing_id,
+                'tenant_id' => $billing->tenant_id,
+                'mailer' => config('mail.default'),
+                'audit_copy_sent' => (bool) $billingAuditAddress,
+                'message_id' => $sentMessage?->getMessageId(),
+            ]);
+        } catch (Throwable $exception) {
+            Log::error('Overdue billing reminder could not be sent.', [
+                'billing_id' => $billing->billing_id,
+                'tenant_id' => $billing->tenant_id,
+                'exception' => $exception,
+            ]);
+
+            return redirect()->route('admin.dashboard')->withFragment('overdue-billings')->with('error', $this->billingMailErrorMessage($exception, false));
+        }
+
+        return redirect()->route('admin.dashboard')->withFragment('overdue-billings')->with('success', 'Overdue reminder emailed to '.$billing->tenant_name.'.');
+    }
+
+    public function sendAllOverdueReminders(Request $request): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+
+        $overdueBillings = DB::table('billings')
+            ->join('tenants', 'tenants.tenant_id', '=', 'billings.tenant_id')
+            ->join('rooms', 'rooms.room_id', '=', 'billings.room_id')
+            ->select('billings.*', 'tenants.tenant_name', 'tenants.tenant_email', 'rooms.room_number')
+            ->where('billings.status', 'overdue')
+            ->orderByDesc('billings.billing_date')
+            ->get();
+
+        if ($overdueBillings->isEmpty()) {
+            return redirect()->route('admin.dashboard')->withFragment('overdue-billings')->with('error', 'There are no overdue billings to remind.');
+        }
+
+        $sentCount = 0;
+        $failedCount = 0;
+        $billingAuditAddress = config('mail.billing_audit_address');
+
+        foreach ($overdueBillings->unique('tenant_id') as $billing) {
+            try {
+                $pendingMail = Mail::to($billing->tenant_email);
+
+                if ($billingAuditAddress && strcasecmp($billingAuditAddress, $billing->tenant_email) !== 0) {
+                    $pendingMail->bcc($billingAuditAddress);
+                }
+
+                $pendingMail->send(new OverdueBillingReminderMail($billing));
+                $sentCount++;
+            } catch (Throwable $exception) {
+                $failedCount++;
+
+                Log::error('Overdue billing reminder could not be sent.', [
+                    'billing_id' => $billing->billing_id,
+                    'tenant_id' => $billing->tenant_id,
+                    'exception' => $exception,
+                ]);
+            }
+        }
+
+        if ($sentCount === 0) {
+            return redirect()->route('admin.dashboard')->withFragment('overdue-billings')->with('error', 'No overdue reminders could be sent. Check the SMTP settings and try again.');
+        }
+
+        $message = $sentCount.' tenant'.($sentCount === 1 ? ' was' : 's were').' emailed an overdue reminder.';
+        if ($failedCount > 0) {
+            $message .= ' '.$failedCount.' could not be sent. Check the application log for details.';
+        }
+
+        return redirect()->route('admin.dashboard')->withFragment('overdue-billings')->with('success', $message);
+    }
+
+    public function recordCashPayment(Request $request): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+
+        $validated = $request->validate([
+            'billing_id' => ['required', 'integer', 'exists:billings,billing_id'],
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'advance_amount' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+        ]);
+
+        $payment = DB::transaction(function () use ($request, $validated): object {
+            $billing = DB::table('billings')
+                ->where('billing_id', $validated['billing_id'])
+                ->lockForUpdate()
+                ->first();
+            abort_unless($billing, 404);
+
+            $total = (float) $billing->rent_amount + (float) $billing->water_bill + (float) $billing->electricity_bill + (float) $billing->others;
+            $balance = round(max(0, $total - (float) $billing->amount_paid), 2);
+            $requestedCash = round((float) ($validated['amount'] ?? 0), 2);
+            $requestedAdvance = round((float) ($validated['advance_amount'] ?? 0), 2);
+
+            if ($balance === 0.0) {
+                throw ValidationException::withMessages(['amount' => 'This billing has already been paid in full.']);
+            }
+
+            $advanceRows = DB::table('advance_payments')
+                ->where('tenant_id', $billing->tenant_id)
+                ->where('amount', '>', 0)
+                ->orderBy('payment_date')
+                ->orderBy('advance_payment_id')
+                ->lockForUpdate()
+                ->get();
+            $availableAdvance = round((float) $advanceRows->sum('amount'), 2);
+            $advanceAmount = round(min($requestedAdvance, $availableAdvance, $balance), 2);
+
+            if ($requestedAdvance > $availableAdvance) {
+                throw ValidationException::withMessages(['advance_amount' => 'The advance amount cannot exceed the available credit of ₱'.number_format($availableAdvance, 2).'.']);
+            }
+
+            $cashAmount = $requestedCash;
+            $combinedAmount = round($advanceAmount + $cashAmount, 2);
+
+            if ($combinedAmount <= 0) {
+                throw ValidationException::withMessages(['amount' => 'Enter a cash amount or use advance payment credit.']);
+            }
+
+            if ($combinedAmount > $balance) {
+                throw ValidationException::withMessages(['amount' => 'The combined advance and cash payment cannot exceed the remaining balance of ₱'.number_format($balance, 2).'.']);
+            }
+
+            if ($advanceAmount > 0) {
+                $this->reduceAdvanceCredit($advanceRows, $advanceAmount);
+            }
+
+            $amountPaid = round((float) $billing->amount_paid + $combinedAmount, 2);
+
+            $billingStatus = $this->billingStatus($amountPaid, $total, $billing->billing_date);
+
+            if (DB::connection()->getDriverName() === 'mysql') {
+                DB::statement('SET @current_user_id = ?', [$request->user()->getKey()]);
+            }
+
+            try {
+                DB::table('billings')->where('billing_id', $billing->billing_id)->update([
+                    'amount_paid' => $amountPaid,
+                    'last_pay_date' => now()->toDateString(),
+                    'payment_method' => $cashAmount > 0 ? 'cash' : 'advance payment',
+                    'status' => $billingStatus,
+                ]);
+                if ($advanceAmount > 0) {
+                    DB::table('transaction_log')->insert([
+                        'tenant_id' => $billing->tenant_id,
+                        'billing_id' => $billing->billing_id,
+                        'amount' => $advanceAmount,
+                        'transaction_date' => now(),
+                        'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through advance payment.',
+                    ]);
+                }
+                if ($cashAmount > 0) {
+                    DB::table('transaction_log')->insert([
+                        'tenant_id' => $billing->tenant_id,
+                        'billing_id' => $billing->billing_id,
+                        'amount' => $cashAmount,
+                        'transaction_date' => now(),
+                        'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through cash.',
+                    ]);
+                }
+            } finally {
+                if (DB::connection()->getDriverName() === 'mysql') {
+                    DB::statement('SET @current_user_id = NULL');
+                }
+            }
+
+            return (object) [
+                'billing_id' => $billing->billing_id,
+                'amount' => $combinedAmount,
+                'cash_amount' => $cashAmount,
+                'advance_amount' => $advanceAmount,
+            ];
+        });
+
+        $receiptSent = $this->paymentReceiptService->send($payment->billing_id, $payment->amount);
+
+        return redirect()->route('admin.dashboard')->withFragment('billings')->with(
+            $receiptSent ? 'success' : 'warning',
+            $receiptSent
+                ? 'Payment recorded and receipt emailed successfully.'
+                : 'Payment was recorded, but the receipt email could not be sent. Check the mail settings.',
+        );
+    }
+
+    public function storeAdvancePayment(Request $request): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+
+        $validated = $request->validate([
+            'tenant_id' => ['required', 'integer', 'exists:tenants,tenant_id'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:100000'],
+            'payment_date' => ['required', 'date'],
+        ]);
+
+        $advancePayment = DB::transaction(function () use ($request, $validated): object {
+            if (DB::connection()->getDriverName() === 'mysql') {
+                DB::statement('SET @current_user_id = ?', [$request->user()->getKey()]);
+            }
+
+            try {
+                $advancePaymentId = DB::table('advance_payments')->insertGetId([
+                    'tenant_id' => $validated['tenant_id'],
+                    'amount' => round((float) $validated['amount'], 2),
+                    'payment_date' => Carbon::parse($validated['payment_date'])->toDateString(),
+                ]);
+            } finally {
+                if (DB::connection()->getDriverName() === 'mysql') {
+                    DB::statement('SET @current_user_id = NULL');
+                }
+            }
+
+            $tenant = DB::table('tenants')
+                ->join('rooms', 'rooms.room_id', '=', 'tenants.room_id')
+                ->select('tenants.*', 'rooms.room_number')
+                ->where('tenants.tenant_id', $validated['tenant_id'])
+                ->first();
+
+            return (object) [
+                'id' => $advancePaymentId,
+                'tenant' => $tenant,
+                'amount' => round((float) $validated['amount'], 2),
+                'payment_date' => Carbon::parse($validated['payment_date'])->toDateString(),
+            ];
+        });
+
+        $emailSent = true;
+        if ($advancePayment->tenant?->tenant_email) {
+            try {
+                $pendingMail = Mail::to($advancePayment->tenant->tenant_email);
+                $billingAuditAddress = config('mail.billing_audit_address');
+                if ($billingAuditAddress && strcasecmp($billingAuditAddress, $advancePayment->tenant->tenant_email) !== 0) {
+                    $pendingMail->bcc($billingAuditAddress);
+                }
+                $pendingMail->send(new AdvancePaymentMail(
+                    $advancePayment->tenant,
+                    $advancePayment->amount,
+                    $advancePayment->payment_date,
+                ));
+            } catch (Throwable $exception) {
+                $emailSent = false;
+                Log::error('Advance payment email could not be sent.', [
+                    'advance_payment_id' => $advancePayment->id,
+                    'tenant_id' => $advancePayment->tenant->tenant_id,
+                    'exception' => $exception,
+                ]);
+            }
+        }
+
+        return redirect()->route('admin.dashboard')->withFragment('advance-payments')->with(
+            $emailSent ? 'success' : 'warning',
+            $emailSent
+                ? 'Advance cash payment recorded and confirmation emailed successfully.'
+                : 'Advance payment was recorded, but the confirmation email could not be sent.',
+        );
+    }
+
+    private function validateBilling(Request $request, float $rentAmount): array
+    {
+        $validated = $request->validate([
+            'billing_date' => ['required', 'date'],
+            'water_bill' => ['required', 'numeric', 'min:0'],
+            'electricity_bill' => ['required', 'numeric', 'min:0'],
+            'others' => ['required', 'numeric', 'min:0'],
+            'others_description' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        return [
+            ...$validated,
+            'rent_amount' => $rentAmount,
+        ];
+    }
+
+    private function ensureAdmin(Request $request): void
+    {
+        abort_unless(in_array($request->user()?->role, ['admin', 'owner'], true), 403);
+    }
+
+    private function billingMailErrorMessage(Throwable $exception, bool $creatingBilling = true): string
+    {
+        $message = strtolower($exception->getMessage());
+        $notSentMessage = $creatingBilling ? ' No billing was created.' : ' The reminder was not sent.';
+
+        if (str_contains($message, 'could not be established') || str_contains($message, 'connection refused')) {
+            return 'The application could not connect to the SMTP server. Check MAIL_HOST, MAIL_PORT, MAIL_SCHEME, and your internet connection.'.$notSentMessage;
+        }
+
+        if (str_contains($message, 'authentication') || str_contains($message, '535')) {
+            return 'SMTP rejected the Gmail credentials. Confirm MAIL_USERNAME and use a current Gmail app password in MAIL_PASSWORD.'.$notSentMessage;
+        }
+
+        return 'SMTP could not send the billing email. Check the Gmail SMTP settings and try again.'.$notSentMessage;
+    }
+
+    private function billingStatus(float $amountPaid, float $total, string $billingDate): string
+    {
+        if ($amountPaid >= $total) {
+            return 'paid';
+        }
+
+        if ($amountPaid > 0) {
+            return 'partial';
+        }
+
+        if (Carbon::parse($billingDate)->addDays(7)->isPast()) {
+            return 'overdue';
+        }
+
+        return 'unpaid';
+    }
+
+    private function reduceAdvanceCredit($advanceRows, float $advanceAmount): void
+    {
+        $remainingApplied = $advanceAmount;
+
+        foreach ($advanceRows as $advanceRow) {
+            if ($remainingApplied <= 0) {
+                break;
+            }
+
+            $rowAmount = round((float) $advanceRow->amount, 2);
+            $usedFromRow = round(min($rowAmount, $remainingApplied), 2);
+            $remainingRowAmount = round($rowAmount - $usedFromRow, 2);
+
+            if ($remainingRowAmount <= 0) {
+                DB::table('advance_payments')
+                    ->where('advance_payment_id', $advanceRow->advance_payment_id)
+                    ->delete();
+            } else {
+                DB::table('advance_payments')
+                    ->where('advance_payment_id', $advanceRow->advance_payment_id)
+                    ->update(['amount' => $remainingRowAmount]);
+            }
+
+            $remainingApplied = round($remainingApplied - $usedFromRow, 2);
+        }
+    }
+
+    private function applyAdvanceCredit(int $tenantId, int $billingId, float $billingTotal, string $billingDate): float
+    {
+        $advanceRows = DB::table('advance_payments')
+            ->where('tenant_id', $tenantId)
+            ->where('amount', '>', 0)
+            ->orderBy('payment_date')
+            ->orderBy('advance_payment_id')
+            ->lockForUpdate()
+            ->get();
+
+        $availableCredit = round((float) $advanceRows->sum('amount'), 2);
+        $advanceApplied = round(min($availableCredit, max(0, $billingTotal)), 2);
+
+        if ($advanceApplied <= 0) {
+            return 0.0;
+        }
+
+        $remainingApplied = $advanceApplied;
+        foreach ($advanceRows as $advanceRow) {
+            if ($remainingApplied <= 0) {
+                break;
+            }
+
+            $rowAmount = round((float) $advanceRow->amount, 2);
+            $usedFromRow = round(min($rowAmount, $remainingApplied), 2);
+            $remainingRowAmount = round($rowAmount - $usedFromRow, 2);
+
+            if ($remainingRowAmount <= 0) {
+                DB::table('advance_payments')->where('advance_payment_id', $advanceRow->advance_payment_id)->delete();
+            } else {
+                DB::table('advance_payments')->where('advance_payment_id', $advanceRow->advance_payment_id)->update([
+                    'amount' => $remainingRowAmount,
+                ]);
+            }
+
+            $remainingApplied = round($remainingApplied - $usedFromRow, 2);
+        }
+
+        $amountPaid = $advanceApplied;
+        $status = $this->billingStatus($amountPaid, $billingTotal, $billingDate);
+
+        DB::table('billings')->where('billing_id', $billingId)->update([
+            'amount_paid' => $amountPaid,
+            'last_pay_date' => now()->toDateString(),
+            'payment_method' => 'advance payment',
+            'status' => $status,
+        ]);
+        DB::table('transaction_log')->insert([
+            'tenant_id' => $tenantId,
+            'billing_id' => $billingId,
+            'amount' => $advanceApplied,
+            'transaction_date' => now(),
+            'message' => ($status === 'paid' ? 'Full' : 'Partial').' payment received through advance payment.',
+        ]);
+
+        return $advanceApplied;
+    }
+}

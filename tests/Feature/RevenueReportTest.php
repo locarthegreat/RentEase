@@ -1,0 +1,147 @@
+<?php
+
+use App\Models\Accounts;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+uses(RefreshDatabase::class);
+
+test('uses Philippine time for application timestamps', function (): void {
+    expect(now()->timezone->getName())->toBe('Asia/Manila');
+});
+
+function createRevenueReportSchema(): void
+{
+    Schema::create('accounts', function (Blueprint $table): void {
+        $table->increments('user_id');
+        $table->string('name');
+        $table->string('username');
+        $table->string('password');
+        $table->string('role');
+        $table->unsignedInteger('admin_id')->nullable();
+    });
+    Schema::create('admins', function (Blueprint $table): void {
+        $table->increments('admin_id');
+        $table->string('status');
+    });
+    Schema::create('tenants', function (Blueprint $table): void {
+        $table->increments('tenant_id');
+        $table->string('tenant_name');
+        $table->string('tenant_email');
+        $table->string('tenant_number');
+        $table->date('move_in_date')->nullable();
+        $table->string('status');
+        $table->unsignedInteger('room_id')->nullable();
+    });
+    Schema::create('rooms', function (Blueprint $table): void {
+        $table->increments('room_id');
+        $table->string('room_number');
+    });
+    Schema::create('billings', function (Blueprint $table): void {
+        $table->increments('billing_id');
+        $table->unsignedInteger('tenant_id');
+        $table->unsignedInteger('room_id')->nullable();
+        $table->decimal('rent_amount', 10, 2);
+        $table->decimal('water_bill', 10, 2)->default(0);
+        $table->decimal('electricity_bill', 10, 2)->default(0);
+        $table->decimal('others', 10, 2)->default(0);
+        $table->text('others_description')->nullable();
+        $table->decimal('amount_paid', 10, 2)->default(0);
+        $table->date('billing_date');
+        $table->date('last_pay_date')->nullable();
+        $table->string('payment_method')->nullable();
+        $table->string('status')->nullable();
+    });
+    Schema::create('audit_log', function (Blueprint $table): void {
+        $table->increments('audit_id');
+        $table->string('table_affected');
+        $table->string('action');
+        $table->unsignedInteger('record_id')->nullable();
+        $table->text('details')->nullable();
+        $table->dateTime('date_manipulated');
+    });
+    Schema::create('complaints', function (Blueprint $table): void {
+        $table->increments('complaint_id');
+        $table->unsignedInteger('tenant_id');
+        $table->unsignedInteger('room_id')->nullable();
+        $table->string('subject')->nullable();
+        $table->text('description');
+        $table->string('status');
+        $table->dateTime('sent_at');
+        $table->dateTime('fixed_at')->nullable();
+    });
+}
+
+function createRevenueReportAdmin(): Accounts
+{
+    $adminId = DB::table('admins')->insertGetId(['status' => 'Active']);
+    $account = Accounts::query()->create([
+        'name' => 'Report Admin',
+        'username' => 'report-admin@example.test',
+        'password' => 'password',
+        'role' => 'admin',
+    ]);
+    $account->forceFill(['admin_id' => $adminId])->save();
+
+    return $account;
+}
+
+test('previews billings and operating activity for the selected month', function (): void {
+    createRevenueReportSchema();
+    $admin = createRevenueReportAdmin();
+
+    DB::table('rooms')->insert(['room_id' => 101, 'room_number' => '101']);
+    DB::table('tenants')->insert([
+        ['tenant_id' => 1, 'tenant_name' => 'New Tenant', 'tenant_email' => 'new@example.test', 'tenant_number' => '555-0101', 'move_in_date' => '2026-10-03', 'status' => 'Active', 'room_id' => 101],
+        ['tenant_id' => 2, 'tenant_name' => 'Inactive Tenant', 'tenant_email' => 'inactive@example.test', 'tenant_number' => '555-0102', 'move_in_date' => '2026-09-01', 'status' => 'Inactive', 'room_id' => 101],
+    ]);
+    DB::table('billings')->insert([
+        ['billing_id' => 1, 'tenant_id' => 1, 'room_id' => 101, 'rent_amount' => 1000, 'water_bill' => 50, 'electricity_bill' => 25, 'others' => 100, 'amount_paid' => 900, 'billing_date' => '2026-10-01', 'last_pay_date' => '2026-10-04', 'payment_method' => 'cash', 'status' => 'partial'],
+        ['billing_id' => 2, 'tenant_id' => 2, 'room_id' => 101, 'rent_amount' => 1200, 'water_bill' => 0, 'electricity_bill' => 0, 'others' => 0, 'amount_paid' => 0, 'billing_date' => '2026-10-31', 'last_pay_date' => null, 'payment_method' => null, 'status' => 'overdue'],
+        ['billing_id' => 3, 'tenant_id' => 1, 'room_id' => 101, 'rent_amount' => 1000, 'water_bill' => 0, 'electricity_bill' => 0, 'others' => 0, 'amount_paid' => 1000, 'billing_date' => '2026-09-30', 'last_pay_date' => '2026-10-02', 'payment_method' => 'cash', 'status' => 'paid'],
+        ['billing_id' => 4, 'tenant_id' => 1, 'room_id' => 101, 'rent_amount' => 1100, 'water_bill' => 0, 'electricity_bill' => 0, 'others' => 0, 'amount_paid' => 0, 'billing_date' => '2026-11-01', 'last_pay_date' => null, 'payment_method' => null, 'status' => 'unpaid'],
+    ]);
+    DB::table('audit_log')->insert([
+        ['table_affected' => 'tenants', 'action' => 'INSERT', 'record_id' => 1, 'details' => 'Added tenant', 'date_manipulated' => '2026-10-03 10:00:00'],
+        ['table_affected' => 'tenants', 'action' => 'UPDATE', 'record_id' => 2, 'details' => 'Status: "Active" to "Inactive";', 'date_manipulated' => '2026-10-07 10:00:00'],
+    ]);
+    DB::table('complaints')->insert([
+        ['tenant_id' => 1, 'room_id' => 101, 'subject' => 'Leaking tap', 'description' => 'The sink tap is leaking.', 'status' => 'pending', 'sent_at' => '2026-10-05 10:00:00', 'fixed_at' => null],
+        ['tenant_id' => 2, 'room_id' => 101, 'subject' => 'Broken lock', 'description' => 'The door lock was repaired.', 'status' => 'resolved', 'sent_at' => '2026-09-28 10:00:00', 'fixed_at' => '2026-10-10 10:00:00'],
+        ['tenant_id' => 1, 'room_id' => 101, 'subject' => 'Noise', 'description' => 'Noise complaint.', 'status' => 'pending', 'sent_at' => '2026-11-01 10:00:00', 'fixed_at' => null],
+    ]);
+
+    $response = $this->actingAs($admin)->getJson(route('admin.revenue-report.preview', ['month' => '2026-10']));
+
+    $response
+        ->assertOk()
+        ->assertJsonPath('billing_count', 2)
+        ->assertJsonPath('payments_received_count', 2)
+        ->assertJsonPath('payments_received_paid_to_date', '1,900.00')
+        ->assertJsonPath('payments_received_details.1.billing_date', '2026-09-30')
+        ->assertJsonPath('payments_received_details.1.amount_paid', '1,000.00')
+        ->assertJsonPath('billed_total', '2,375.00')
+        ->assertJsonPath('paid_total', '900.00')
+        ->assertJsonPath('outstanding_total', '1,475.00')
+        ->assertJsonPath('charge_totals.rent', '2,200.00')
+        ->assertJsonPath('charge_totals.water', '50.00')
+        ->assertJsonPath('collection_rate', '37.9')
+        ->assertJsonPath('billing_statuses.partial.count', 1)
+        ->assertJsonPath('billing_statuses.overdue.outstanding_total', 1200)
+        ->assertJsonPath('tenants_added', 1)
+        ->assertJsonPath('tenants_inactivated', 1)
+        ->assertJsonPath('complaints_reported', 1)
+        ->assertJsonPath('complaints_resolved', 1)
+        ->assertJsonPath('complaint_status_counts.pending', 1);
+});
+
+test('downloads the monthly business report as a pdf', function (): void {
+    createRevenueReportSchema();
+    $admin = createRevenueReportAdmin();
+
+    $response = $this->actingAs($admin)->get(route('admin.revenue-report.download', ['month' => '2026-10']));
+
+    $response->assertDownload('nadine-apartment-rentals-revenue-2026-10.pdf');
+});

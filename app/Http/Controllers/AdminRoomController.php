@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class AdminRoomController extends Controller
+{
+    public function store(Request $request): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+        $validated = $this->validateRoom($request);
+
+        DB::table('rooms')->insert([
+            ...$validated,
+            'tenants_count' => 0,
+        ]);
+
+        return redirect()->route('admin.dashboard')->withFragment('rooms')->with('success', 'Room added successfully.');
+    }
+
+    public function update(Request $request, int $roomId): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+        $room = DB::table('rooms')->where('room_id', $roomId)->first();
+        abort_unless($room, 404);
+        $validated = $this->validateRoom($request, $roomId);
+
+        $activeTenantCount = DB::table('tenants')
+            ->where('room_id', $roomId)
+            ->whereRaw('LOWER(status) = ?', ['active'])
+            ->count();
+        if ($validated['maximum_tenants'] < $activeTenantCount) {
+            return back()->withInput()->withErrors(['maximum_tenants' => 'Capacity cannot be lower than the current tenant count.']);
+        }
+
+        DB::table('rooms')->where('room_id', $roomId)->update($validated);
+
+        return redirect()->route('admin.dashboard')->withFragment('rooms')->with('success', 'Room details updated.');
+    }
+
+    public function destroy(Request $request, int $roomId): RedirectResponse
+    {
+        $this->ensureAdmin($request);
+        $room = DB::table('rooms')->where('room_id', $roomId)->first();
+        abort_unless($room, 404);
+
+        $activeTenantCount = DB::table('tenants')
+            ->where('room_id', $roomId)
+            ->whereRaw('LOWER(status) = ?', ['active'])
+            ->count();
+        if ($activeTenantCount > 0) {
+            return redirect()->route('admin.dashboard')->withFragment('rooms')->with('error', 'Only empty rooms can be deleted.');
+        }
+
+        DB::table('rooms')->where('room_id', $roomId)->delete();
+
+        return redirect()->route('admin.dashboard')->withFragment('rooms')->with('success', 'Room deleted.');
+    }
+
+    private function validateRoom(Request $request, ?int $roomId = null): array
+    {
+        return $request->validate([
+            'room_number' => ['required', 'string', 'max:20', 'unique:rooms,room_number'.($roomId ? ','.$roomId.',room_id' : '')],
+            'building_number' => ['required', 'string', 'max:20'],
+            'building_address' => ['required', 'string', 'max:255'],
+            'rent_price' => ['required', 'numeric', 'min:0'],
+            'maximum_tenants' => ['required', 'integer', 'min:1', 'max:100'],
+            'gender_allowed' => ['nullable', 'in:Male,Female,Any,All,All residents'],
+            'availability_status' => ['required', 'in:VACANT,OCCUPIED,FULL'],
+        ]);
+    }
+
+    private function ensureAdmin(Request $request): void
+    {
+        abort_unless(in_array($request->user()?->role, ['admin', 'owner'], true), 403);
+    }
+}
