@@ -43,9 +43,6 @@ class ProfileSettingsController extends Controller
         $imageMime = $request->hasFile('image')
             ? $request->file('image')->getMimeType()
             : null;
-        $imageMime = $request->hasFile('image')
-            ? $request->file('image')->getMimeType()
-            : null;
 
         try {
             DB::transaction(function () use ($account, $tenant, $validated, $image, $imageMime): void {
@@ -91,6 +88,9 @@ class ProfileSettingsController extends Controller
 
         $image = $request->hasFile('image')
             ? $request->file('image')->getContent()
+            : null;
+        $imageMime = $request->hasFile('image')
+            ? $request->file('image')->getMimeType()
             : null;
 
         try {

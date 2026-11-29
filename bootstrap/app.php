@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureActiveTenant;
 use App\Http\Middleware\EnsureAdministrator;
 use App\Http\Middleware\EnsureValidTenantInvitation;
+use App\Http\Middleware\NormalizeTextInput;
 use App\Http\Middleware\PreventBackHistory;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
         $middleware->prepend(PreventBackHistory::class);
+        $middleware->prepend(NormalizeTextInput::class);
         $middleware->alias([
             'admin' => EnsureAdministrator::class,
             'tenant.active' => EnsureActiveTenant::class,

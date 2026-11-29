@@ -46,11 +46,93 @@ test('tenant and admin login pages link to the matching recovery flow', function
 
     $this->get(route('login'))
         ->assertOk()
-        ->assertSee(route('password.reset.request', ['accountType' => 'tenant']));
+        ->assertSee(route('password.reset.request', ['accountType' => 'tenant']))
+        ->assertSee('data-password-reset-link', false);
 
     $this->get(route('admin.login'))
         ->assertOk()
         ->assertSee(route('password.reset.request', ['accountType' => 'admin']));
+});
+
+test('tenant recovery pre-fills the email and shows a modal for an unregistered address', function (): void {
+    $this->withoutVite();
+
+    $this->get(route('password.reset.request', ['accountType' => 'tenant', 'email' => 'tenant@example.test']))
+        ->assertOk()
+        ->assertSee('value="tenant@example.test"', false);
+
+    $this->post(route('password.reset.email', ['accountType' => 'tenant']), [
+        'email' => 'unknown@example.test',
+    ])->assertRedirect(route('password.reset.request', [
+        'accountType' => 'tenant',
+        'email' => 'unknown@example.test',
+    ]))
+        ->assertSessionHas('email_not_registered', true);
+
+    $this->get(route('password.reset.request', ['accountType' => 'tenant', 'email' => 'unknown@example.test']))
+        ->assertOk()
+        ->assertSee('data-swal-type="error"', false)
+        ->assertSee('data-swal-title="Email not registered"', false)
+        ->assertSee('That email address is not registered to a tenant account.', false)
+        ->assertSee('value="unknown@example.test"', false);
+});
+
+test('invalid recovery input shows a warning and identifies the field for highlighting', function (): void {
+    $this->withoutVite();
+    $requestUrl = route('password.reset.request', ['accountType' => 'tenant']);
+
+    $this->from($requestUrl)
+        ->followingRedirects()
+        ->post(route('password.reset.email', ['accountType' => 'tenant']), [
+            'email' => 'not-an-email',
+        ])
+        ->assertOk()
+        ->assertSee('data-swal-type="warning"', false)
+        ->assertSee('data-invalid-name="email"', false);
+});
+
+test('tenant can resend an otp without returning to the email form and restarts the two-minute cooldown', function (): void {
+    Mail::fake();
+    $account = Accounts::query()->create([
+        'name' => 'Tenant Example',
+        'username' => 'tenant@example.test',
+        'password' => Hash::make('old-password'),
+        'role' => 'tenant',
+    ]);
+
+    $this->post(route('password.reset.email', ['accountType' => 'tenant']), [
+        'email' => $account->username,
+    ])->assertRedirect(route('password.reset.otp', ['accountType' => 'tenant']));
+
+    DB::table('password_reset_otps')
+        ->where('user_id', $account->user_id)
+        ->update(['created_at' => now()->subSeconds(119)]);
+
+    $this->get(route('password.reset.otp', ['accountType' => 'tenant']))
+        ->assertOk()
+        ->assertSee('data-cooldown-seconds="1"', false)
+        ->assertSee('data-otp-resend-countdown', false)
+        ->assertSee('Resend code in', false)
+        ->assertSee('disabled', false);
+
+    $this->post(route('password.reset.otp.resend', ['accountType' => 'tenant']))
+        ->assertRedirect(route('password.reset.otp', ['accountType' => 'tenant']))
+        ->assertSessionHas('warning');
+    Mail::assertSentTimes(PasswordResetOtpMail::class, 1);
+
+    DB::table('password_reset_otps')
+        ->where('user_id', $account->user_id)
+        ->update(['created_at' => now()->subSeconds(120)]);
+
+    $this->post(route('password.reset.otp.resend', ['accountType' => 'tenant']))
+        ->assertRedirect(route('password.reset.otp', ['accountType' => 'tenant']))
+        ->assertSessionHas('status');
+    Mail::assertSentTimes(PasswordResetOtpMail::class, 2);
+
+    $this->get(route('password.reset.otp', ['accountType' => 'tenant']))
+        ->assertOk()
+        ->assertSee('data-cooldown-seconds="120"', false)
+        ->assertSee('disabled', false);
 });
 
 test('a tenant can verify an emailed otp and set a confirmed password', function (): void {

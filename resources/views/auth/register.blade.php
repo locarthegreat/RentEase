@@ -128,7 +128,7 @@
                                         <option value="{{ $room->room_id }}"
                                             data-room-gender="{{ $roomGenderData }}"
                                             @selected((string) old('room_id') === (string) $room->room_id)>Room
-                                            {{ $room->room_number }} · {{ in_array($roomGenderValue, ['', 'any', 'all', 'all residents'], true) ? 'All residents' : $room->gender_allowed }} ·
+                                            {{ $room->room_number }} · {{ in_array($roomGenderValue, ['', 'any', 'all', 'all residents'], true) ? 'All genders' : $room->gender_allowed }} ·
                                             ₱{{ number_format($room->rent_price, 2) }}/month</option>
                                     @endforeach
                                 </select>

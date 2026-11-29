@@ -85,9 +85,42 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             const railSidebar = window.matchMedia('(min-width: 701px)');
             const wideSidebar = window.matchMedia('(min-width: 1025px)');
+            const sidebarNav = sidebarPanel.querySelector('.sidebar-nav');
+            let savedSidebarScrollTop = sidebarNav?.scrollTop ?? 0;
+            const restoreSidebarNavPosition = () => {
+                if (!sidebarNav) return;
+
+                sidebarNav.scrollTop = savedSidebarScrollTop;
+
+                const activeLink = sidebarNav.querySelector('.sidebar-link.active');
+                if (activeLink) {
+                    const navBounds = sidebarNav.getBoundingClientRect();
+                    const linkBounds = activeLink.getBoundingClientRect();
+
+                    if (linkBounds.top < navBounds.top) {
+                        sidebarNav.scrollTop -= navBounds.top - linkBounds.top;
+                    } else if (linkBounds.bottom > navBounds.bottom) {
+                        sidebarNav.scrollTop += linkBounds.bottom - navBounds.bottom;
+                    }
+                }
+
+                savedSidebarScrollTop = sidebarNav.scrollTop;
+            };
             const setSidebarState = (expanded) => {
+                if (!expanded && sidebarNav) {
+                    savedSidebarScrollTop = sidebarNav.scrollTop;
+                }
+
                 sidebarPanel.classList.toggle('is-expanded', expanded);
                 sidebarPanel.classList.toggle('is-collapsed', !expanded);
+
+                if (expanded && sidebarNav) {
+                    window.requestAnimationFrame(() => {
+                        if (sidebarPanel.classList.contains('is-expanded')) {
+                            restoreSidebarNavPosition();
+                        }
+                    });
+                }
             };
             const syncSidebarState = () => {
                 if (! railSidebar.matches) {

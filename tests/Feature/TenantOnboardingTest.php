@@ -28,6 +28,7 @@ beforeEach(function (): void {
         $table->unsignedInteger('tenant_id')->nullable();
         $table->boolean('must_change_password')->default(false);
         $table->binary('profile_image')->nullable();
+        $table->string('profile_image_mime')->nullable();
     });
     Schema::create('admins', function (Blueprint $table): void {
         $table->increments('admin_id');
@@ -52,6 +53,7 @@ beforeEach(function (): void {
         $table->date('move_in_date');
         $table->string('status');
         $table->binary('image')->nullable();
+        $table->string('image_mime')->nullable();
     });
     Schema::create('rooms', function (Blueprint $table): void {
         $table->increments('room_id');
@@ -125,6 +127,55 @@ function createFirstLoginTenant(string $email, string $temporaryPassword): Accou
 
     return $account;
 }
+
+test('updates tenant details without a server error', function (): void {
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner-edit@example.test',
+        'password' => Hash::make('owner-password'),
+        'role' => 'owner',
+    ]);
+    $roomId = createTenantOnboardingRoom();
+    $tenantId = DB::table('tenants')->insertGetId([
+        'tenant_name' => 'Taylor Tenant',
+        'tenant_age' => 25,
+        'tenant_address' => '1 Main Street',
+        'tenant_email' => 'taylor-edit@example.test',
+        'tenant_number' => '555-0101',
+        'tenant_gender' => 'Female',
+        'room_id' => $roomId,
+        'move_in_date' => '2026-11-19',
+        'status' => 'Active',
+    ]);
+    DB::table('accounts')->insert([
+        'name' => 'Taylor Tenant',
+        'username' => 'taylor-edit@example.test',
+        'password' => Hash::make('tenant-password'),
+        'role' => 'tenant',
+    ]);
+
+    $this->actingAs($owner)
+        ->patch(route('admin.tenants.update', $tenantId), [
+            'tenant_name' => 'taylor updated tenant',
+            'tenant_email' => 'taylor-edit@example.test',
+            'tenant_age' => 26,
+            'tenant_address' => '123 new address',
+            'tenant_number' => '555-0199',
+            'tenant_gender' => 'Female',
+            'room_id' => $roomId,
+            'move_in_date' => '2026-11-20',
+            'status' => 'Active',
+            'form_context' => 'tenants',
+        ])
+        ->assertRedirect(route('admin.dashboard').'#tenants');
+
+    $this->assertDatabaseHas('tenants', [
+        'tenant_id' => $tenantId,
+        'tenant_name' => 'Taylor Updated Tenant',
+        'tenant_address' => '123 New Address',
+        'tenant_age' => 26,
+    ]);
+});
 
 test('allows both genders to use an unrestricted room with available capacity', function (): void {
     Mail::fake();

@@ -13,6 +13,7 @@
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="editing_complaint" value="{{ $complaint->complaint_id }}">
+                <input type="hidden" name="form_modal" value="editComplaintModal{{ $complaint->complaint_id }}">
                 <div class="modal-header">
                     <div>
                         <span class="dashboard-kicker">EDIT REQUEST</span>
@@ -22,23 +23,6 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <label class="form-label" for="edit_subject_{{ $complaint->complaint_id }}">Subject</label>
-                    <input class="form-control {{ $editErrors->has('edit_subject') ? 'is-invalid' : '' }}"
-                        id="edit_subject_{{ $complaint->complaint_id }}" name="edit_subject" type="text"
-                        maxlength="100" required
-                        value="{{ $isEditing ? old('edit_subject') : $complaint->subject }}">
-                    @if ($editErrors->has('edit_subject'))
-                        <div class="invalid-feedback">{{ $editErrors->first('edit_subject') }}</div>
-                    @endif
-
-                    <label class="form-label" for="edit_description_{{ $complaint->complaint_id }}">What's the problem?</label>
-                    <textarea class="form-control {{ $editErrors->has('edit_description') ? 'is-invalid' : '' }}"
-                        id="edit_description_{{ $complaint->complaint_id }}" name="edit_description" rows="4"
-                        maxlength="2000" required>{{ $isEditing ? old('edit_description') : $complaint->description }}</textarea>
-                    @if ($editErrors->has('edit_description'))
-                        <div class="invalid-feedback">{{ $editErrors->first('edit_description') }}</div>
-                    @endif
-
                     <div class="modal-photo-upload">
                         <span class="modal-photo-upload-preview" aria-hidden="true">
                             @if ($complaint->image)
@@ -55,7 +39,8 @@
                                 id="edit_image_{{ $complaint->complaint_id }}" name="edit_image" type="file"
                                 accept="image/jpeg,image/png,image/webp"
                                 aria-describedby="edit_image_help_{{ $complaint->complaint_id }}">
-                            <label class="modal-photo-upload-button" for="edit_image_{{ $complaint->complaint_id }}">
+                            <label class="modal-photo-upload-button {{ $editErrors->has('edit_image') ? 'is-invalid' : '' }}"
+                                for="edit_image_{{ $complaint->complaint_id }}">
                                 <i class="bi bi-camera" aria-hidden="true"></i>
                                 {{ $complaint->image ? 'Change photo' : 'Add photo' }}
                             </label>
@@ -65,6 +50,23 @@
                             @endif
                         </div>
                     </div>
+
+                    <label class="form-label" for="edit_subject_{{ $complaint->complaint_id }}">Subject</label>
+                    <input class="form-control {{ $editErrors->has('edit_subject') ? 'is-invalid' : '' }}"
+                        id="edit_subject_{{ $complaint->complaint_id }}" name="edit_subject" type="text"
+                        maxlength="100" required
+                        value="{{ $isEditing ? old('edit_subject') : $complaint->subject }}">
+                    @if ($editErrors->has('edit_subject'))
+                        <div class="invalid-feedback">{{ $editErrors->first('edit_subject') }}</div>
+                    @endif
+
+                    <label class="form-label" for="edit_description_{{ $complaint->complaint_id }}">What's the problem?</label>
+                    <textarea class="form-control {{ $editErrors->has('edit_description') ? 'is-invalid' : '' }}"
+                        id="edit_description_{{ $complaint->complaint_id }}" name="edit_description" rows="4"
+                        maxlength="2000" required>{{ $isEditing ? old('edit_description') : $complaint->description }}</textarea>
+                    @if ($editErrors->has('edit_description'))
+                        <div class="invalid-feedback">{{ $editErrors->first('edit_description') }}</div>
+                    @endif
 
                     @if ($complaint->image)
                         <div class="form-check request-remove-photo">

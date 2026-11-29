@@ -1,5 +1,7 @@
 @php
     $suffix = $tenant?->tenant_id ? '_'.$tenant->tenant_id : '';
+    $emailErrorModal = $tenant ? 'editTenantModal'.$tenant->tenant_id : 'addTenantModal';
+    $tenantEmailHasError = old('form_modal') === $emailErrorModal && $errors->has('tenant_email');
 @endphp
 <div class="tenant-id-card {{ $tenant ? 'tenant-id-card-edit' : '' }}">
     @if (! $tenant)
@@ -45,8 +47,13 @@
             class="form-control" id="tenant_name{{ $suffix }}" name="tenant_name"
             value="{{ old('tenant_name', $tenant?->tenant_name) }}" required maxlength="50"></div>
     <div class="col-md-6"><label class="form-label" for="tenant_email{{ $suffix }}">Email</label><input
-            class="form-control" id="tenant_email{{ $suffix }}" name="tenant_email" type="email"
-            value="{{ old('tenant_email', $tenant?->tenant_email) }}" required maxlength="50"></div>
+            class="form-control{{ $tenantEmailHasError ? ' is-invalid' : '' }}" id="tenant_email{{ $suffix }}"
+            name="tenant_email" type="email" value="{{ old('tenant_email', $tenant?->tenant_email) }}" required
+            maxlength="50">
+        @if ($tenantEmailHasError)
+            <div class="invalid-feedback">{{ $errors->first('tenant_email') }}</div>
+        @endif
+    </div>
     <div class="col-md-4"><label class="form-label" for="tenant_age{{ $suffix }}">Age</label><input
             class="form-control" id="tenant_age{{ $suffix }}" name="tenant_age" type="number" min="18"
             max="100" value="{{ old('tenant_age', $tenant?->tenant_age) }}" required></div>
@@ -83,7 +90,7 @@
                     @endphp
                     <option value="{{ $room->room_id }}" data-room-gender="{{ $roomGenderData }}"
                         @selected($tenant?->room_id === $room->room_id)>Room {{ $room->room_number }} ·
-                        {{ in_array($roomGenderValue, ['', 'any', 'all', 'all residents'], true) ? 'All residents' : $room->gender_allowed }}</option>
+                        {{ in_array($roomGenderValue, ['', 'any', 'all', 'all residents'], true) ? 'All genders' : $room->gender_allowed }}</option>
                 @endif
             @endforeach
         </select></div>

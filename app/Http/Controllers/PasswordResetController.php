@@ -23,7 +23,7 @@ class PasswordResetController extends Controller
 
     private const OTP_MAX_ATTEMPTS = 5;
 
-    private const REQUEST_COOLDOWN_SECONDS = 60;
+    private const REQUEST_COOLDOWN_SECONDS = 120;
 
     private const REQUEST_LIMIT = 3;
 
@@ -59,51 +59,68 @@ class PasswordResetController extends Controller
         ]);
         $request->session()->forget(['password_reset_verified_user_id', 'password_reset_verified_until']);
 
+        if ($account === null && $accountType === 'tenant') {
+            return redirect()->route('password.reset.request', [
+                'accountType' => $accountType,
+                'email' => $email,
+            ])->with('email_not_registered', true);
+        }
+
         if ($account === null || $isRateLimited) {
             return redirect()->route('password.reset.otp', ['accountType' => $accountType])
                 ->with('status', self::GENERIC_REQUEST_STATUS);
         }
 
-        $existingOtp = DB::table('password_reset_otps')
-            ->where('user_id', $account->user_id)
-            ->where('role', $accountType)
-            ->first();
+        if ($this->resendCooldownSeconds((int) $account->user_id, $accountType) > 0) {
+            return redirect()->route('password.reset.otp', ['accountType' => $accountType])
+                ->with('warning', 'Please wait for the current 2-minute cooldown before requesting another code.');
+        }
 
-        if ($existingOtp && Carbon::parse($existingOtp->created_at)->addSeconds(self::REQUEST_COOLDOWN_SECONDS)->isFuture()) {
+        $this->sendOtpToAccount($account, $accountType);
+
+        return redirect()->route('password.reset.otp', ['accountType' => $accountType])
+            ->with('status', self::GENERIC_REQUEST_STATUS);
+    }
+
+    public function resendOtp(Request $request, string $accountType): RedirectResponse
+    {
+        $email = $request->session()->get('password_reset_identifier');
+
+        if (
+            $request->session()->get('password_reset_type') !== $accountType
+            || ! is_string($email)
+        ) {
+            return redirect()->route('password.reset.request', ['accountType' => $accountType]);
+        }
+
+        if ($request->session()->get('password_reset_user_id') === null) {
             return redirect()->route('password.reset.otp', ['accountType' => $accountType])
                 ->with('status', self::GENERIC_REQUEST_STATUS);
         }
 
-        $code = str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT);
-        $expiresAt = now()->addMinutes(self::OTP_EXPIRY_MINUTES);
-
-        DB::table('password_reset_otps')->updateOrInsert(
-            ['user_id' => $account->user_id],
-            [
-                'role' => $accountType,
-                'otp_hash' => Hash::make($code),
-                'attempts' => 0,
-                'created_at' => now(),
-                'expires_at' => $expiresAt,
-            ],
-        );
-
-        try {
-            Mail::to($account->username)->send(
-                new PasswordResetOtpMail($code, $account->name, $expiresAt, $accountType),
-            );
-        } catch (RuntimeException|TransportExceptionInterface $exception) {
-            DB::table('password_reset_otps')
-                ->where('user_id', $account->user_id)
-                ->where('role', $accountType)
-                ->delete();
-
-            Log::error('Password reset OTP email could not be sent.', [
-                'user_id' => $account->user_id,
-                'account_type' => $accountType,
-                'exception' => $exception->getMessage(),
-            ]);
+        $account = $this->findAccount($accountType, $email);
+        if ($account === null || (int) $account->user_id !== (int) $request->session()->get('password_reset_user_id')) {
+            return redirect()->route('password.reset.request', [
+                'accountType' => $accountType,
+                'email' => $email,
+            ])->with('email_not_registered', true);
         }
+
+        $limiterKey = 'password-reset-request|'.$accountType.'|'.hash('sha256', $email.'|'.$request->ip());
+        if (RateLimiter::tooManyAttempts($limiterKey, self::REQUEST_LIMIT)) {
+            return redirect()->route('password.reset.otp', ['accountType' => $accountType])
+                ->with('warning', 'Too many code requests. Please try again later.');
+        }
+
+        RateLimiter::hit($limiterKey, self::REQUEST_DECAY_SECONDS);
+
+        if ($this->resendCooldownSeconds((int) $account->user_id, $accountType) > 0) {
+            return redirect()->route('password.reset.otp', ['accountType' => $accountType])
+                ->with('warning', 'Please wait for the current 2-minute cooldown before requesting another code.');
+        }
+
+        $request->session()->forget(['password_reset_verified_user_id', 'password_reset_verified_until']);
+        $this->sendOtpToAccount($account, $accountType);
 
         return redirect()->route('password.reset.otp', ['accountType' => $accountType])
             ->with('status', self::GENERIC_REQUEST_STATUS);
@@ -115,7 +132,12 @@ class PasswordResetController extends Controller
             return redirect()->route('password.reset.request', ['accountType' => $accountType]);
         }
 
-        return view('auth.passwords.verify', compact('accountType'));
+        $userId = $request->session()->get('password_reset_user_id');
+        $resendCooldownSeconds = $userId === null
+            ? 0
+            : $this->resendCooldownSeconds((int) $userId, $accountType);
+
+        return view('auth.passwords.verify', compact('accountType', 'resendCooldownSeconds'));
     }
 
     public function verifyOtp(Request $request, string $accountType): RedirectResponse
@@ -255,6 +277,56 @@ class PasswordResetController extends Controller
         }
 
         return $account;
+    }
+
+    private function resendCooldownSeconds(int $userId, string $accountType): int
+    {
+        $createdAt = DB::table('password_reset_otps')
+            ->where('user_id', $userId)
+            ->where('role', $accountType)
+            ->value('created_at');
+
+        if ($createdAt === null) {
+            return 0;
+        }
+
+        $resendAvailableAt = Carbon::parse($createdAt)->addSeconds(self::REQUEST_COOLDOWN_SECONDS)->getTimestamp();
+
+        return max(0, $resendAvailableAt - now()->getTimestamp());
+    }
+
+    private function sendOtpToAccount(object $account, string $accountType): void
+    {
+        $code = str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = now()->addMinutes(self::OTP_EXPIRY_MINUTES);
+
+        DB::table('password_reset_otps')->updateOrInsert(
+            ['user_id' => $account->user_id],
+            [
+                'role' => $accountType,
+                'otp_hash' => Hash::make($code),
+                'attempts' => 0,
+                'created_at' => now(),
+                'expires_at' => $expiresAt,
+            ],
+        );
+
+        try {
+            Mail::to($account->username)->send(
+                new PasswordResetOtpMail($code, $account->name, $expiresAt, $accountType),
+            );
+        } catch (RuntimeException|TransportExceptionInterface $exception) {
+            DB::table('password_reset_otps')
+                ->where('user_id', $account->user_id)
+                ->where('role', $accountType)
+                ->delete();
+
+            Log::error('Password reset OTP email could not be sent.', [
+                'user_id' => $account->user_id,
+                'account_type' => $accountType,
+                'exception' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function canSetNewPassword(Request $request, string $accountType): bool

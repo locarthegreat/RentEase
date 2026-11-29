@@ -15,6 +15,7 @@ class AdminRoomController extends Controller
 
         DB::table('rooms')->insert([
             ...$validated,
+            'availability_status' => 'VACANT',
             'tenants_count' => 0,
         ]);
 
@@ -62,15 +63,20 @@ class AdminRoomController extends Controller
 
     private function validateRoom(Request $request, ?int $roomId = null): array
     {
-        return $request->validate([
+        $rules = [
             'room_number' => ['required', 'string', 'max:20', 'unique:rooms,room_number'.($roomId ? ','.$roomId.',room_id' : '')],
             'building_number' => ['required', 'string', 'max:20'],
             'building_address' => ['required', 'string', 'max:255'],
             'rent_price' => ['required', 'numeric', 'min:0'],
             'maximum_tenants' => ['required', 'integer', 'min:1', 'max:100'],
             'gender_allowed' => ['nullable', 'in:Male,Female,Any,All,All residents'],
-            'availability_status' => ['required', 'in:VACANT,OCCUPIED,FULL'],
-        ]);
+        ];
+
+        if ($roomId !== null) {
+            $rules['availability_status'] = ['required', 'in:VACANT,OCCUPIED,FULL'];
+        }
+
+        return $request->validate($rules);
     }
 
     private function ensureAdmin(Request $request): void

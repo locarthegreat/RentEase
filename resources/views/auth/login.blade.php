@@ -67,7 +67,8 @@
                             <div class="auth-login-field">
                                 <div class="auth-login-password-heading">
                                     <label class="form-label" for="password">Password</label>
-                                    <a class="link-green small" href="{{ route('password.reset.request', ['accountType' => 'tenant']) }}">Forgot password?</a>
+                                    <a class="link-green small" data-password-reset-link
+                                        href="{{ route('password.reset.request', ['accountType' => 'tenant']) }}">Forgot password?</a>
                                 </div>
                                 <input class="form-control @error('password') is-invalid @enderror" id="password"
                                     name="password" type="password" required autocomplete="current-password"

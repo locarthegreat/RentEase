@@ -182,6 +182,18 @@
     display: inline-flex;
     gap: 0.4rem;
 }
+.inquiry-modal-footer .inquiry-send-button,
+.inquiry-modal-footer .inquiry-save-button {
+    flex: 1 1 9rem;
+    justify-content: center;
+    max-width: 14rem;
+    min-height: 2.75rem;
+}
+.inquiry-modal-footer .inquiry-save-button {
+    height: auto;
+    padding: 8px 12px;
+    width: auto;
+}
 .inquiry-view-button {
     background: #fff;
     border-color: #17211d;
@@ -225,6 +237,19 @@
     color: #102018;
 }
 
+@media (max-width: 1200px) {
+    .inquiry-action-button {
+        height: 44px;
+        justify-content: center;
+        padding: 0.5rem;
+        width: 44px;
+    }
+
+    .inquiry-action-button span {
+        display: none;
+    }
+}
+
 @media (max-width: 800px) {
     .inquiry-filter-form {
         grid-template-columns: 1fr;
@@ -242,15 +267,6 @@
 @media (max-width: 500px) {
     .inquiry-details-grid {
         grid-template-columns: 1fr;
-    }
-    .inquiry-action-button {
-        height: 32px;
-        justify-content: center;
-        padding: 0.35rem 0.5rem;
-        width: 32px;
-    }
-    .inquiry-action-button span {
-        display: none;
     }
     .inquiry-detail-modal .modal-dialog {
         height: calc(100dvh - 1rem);
@@ -718,6 +734,16 @@
     font-family: "DM Sans", sans-serif;
     font-size: 11px;
 }
+.trend-value-label {
+    fill: var(--dashboard-text);
+    font-family: "DM Sans", sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    paint-order: stroke;
+    stroke: var(--dashboard-surface);
+    stroke-linejoin: round;
+    stroke-width: 3px;
+}
 .trend-chart-card.is-animated .trend-line {
     animation: draw-trend-line 900ms ease-out forwards;
 }
@@ -1061,9 +1087,10 @@
     align-items: end;
     display: grid;
     gap: 8px;
-    grid-template-columns: repeat(12, minmax(34px, 1fr));
+    grid-template-columns: repeat(12, minmax(51px, 1fr));
     height: 260px;
     overflow-x: auto;
+    min-width: 700px;
     padding-top: 16px;
 }
 
@@ -1080,11 +1107,6 @@
     font-size: 0.58rem;
     margin-bottom: 6px;
     white-space: nowrap;
-}
-.annual-revenue-zero {
-    color: var(--dashboard-muted);
-    font-size: 0.58rem;
-    margin-bottom: 6px;
 }
 .annual-revenue-bar-track {
     align-items: end;
@@ -1545,15 +1567,14 @@
     }
     .annual-revenue-chart {
         gap: 4px;
-        grid-template-columns: repeat(12, minmax(25px, 1fr));
+        grid-template-columns: repeat(12, minmax(51px, 1fr));
+        min-width: 700px;
     }
     .annual-revenue-bar {
         min-width: 25px;
     }
     .annual-revenue-bar strong {
         font-size: 0.52rem;
-        transform: rotate(-35deg);
-        transform-origin: center;
     }
     .annual-revenue-bar-track {
         height: 155px;
@@ -1661,9 +1682,9 @@
 
     .annual-revenue-chart {
         gap: 3px;
-        grid-template-columns: repeat(12, minmax(0, 1fr));
+        grid-template-columns: repeat(12, minmax(51px, 1fr));
         height: 205px;
-        min-width: 0;
+        min-width: 700px;
         padding: 12px 0 0;
         width: 100%;
     }
@@ -1671,9 +1692,8 @@
     .annual-revenue-bar {
         min-width: 0;
     }
-    .annual-revenue-bar strong,
-    .annual-revenue-zero {
-        font-size: 0.46rem;
+    .annual-revenue-bar strong {
+        font-size: 0.5rem;
         margin-bottom: 4px;
     }
     .annual-revenue-bar-track {
@@ -1768,10 +1788,10 @@
     }
 
     .tenant-add-button {
-        height: 34px;
+        height: 44px;
         justify-content: center;
         padding: 7px;
-        width: 34px;
+        width: 44px;
     }
 
     .tenant-add-button span {
@@ -1795,10 +1815,10 @@
 
 @media (max-width: 700px) {
     .admin-nav-button {
-        height: 34px;
+        height: 44px;
         justify-content: center;
         padding: 7px;
-        width: 34px;
+        width: 44px;
     }
 
     .admin-nav-button span {

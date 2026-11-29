@@ -219,13 +219,21 @@
                                 class="trend-grid-line" />
                             <polyline class="trend-line trend-line-revenue" points="{{ $revenuePoints }}" />
                             @foreach ($monthlyRevenue->values() as $index => $month)
-                                <circle class="trend-point trend-point-revenue" cx="{{ 80 + $index * 92 }}"
-                                    cy="{{ 170 - ($month['amount'] / $revenueMax) * 125 }}" r="5" tabindex="0"
+                                @php
+                                    $pointX = 80 + $index * 92;
+                                    $pointY = 170 - ($month['amount'] / $revenueMax) * 125;
+                                @endphp
+                                <circle class="trend-point trend-point-revenue" cx="{{ $pointX }}"
+                                    cy="{{ $pointY }}" r="5" tabindex="0"
                                     role="img"
                                     aria-label="{{ $month['label'] }} revenue: PHP {{ number_format($month['amount'], 2) }}">
                                     <title>{{ $month['label'] }} revenue: PHP {{ number_format($month['amount'], 2) }}</title>
-                                </circle><text
-                                    x="{{ 80 + $index * 92 }}" y="205" text-anchor="middle"
+                                </circle>
+                                <text class="trend-value-label" x="{{ $pointX }}"
+                                    y="{{ max(14, $pointY - 10) }}" text-anchor="middle" aria-hidden="true">
+                                    ₱{{ number_format($month['amount'], 0) }}
+                                </text>
+                                <text x="{{ $pointX }}" y="205" text-anchor="middle"
                                     class="trend-axis-label">{{ $month['label'] }}</text>
                             @endforeach
                         </svg>
@@ -282,7 +290,7 @@
                             <p class="owner-rooms-empty">No rooms have been added yet.</p>
                         @endforelse
                     </div>
-                    <div class="owner-room-legend"><span><i class="legend-vacant"></i>{{ $vacantRoomCount }} vacant rooms</span><span><i class="legend-occupied"></i>{{ $occupiedRoomCount }} occupied rooms</span><span><i class="legend-near"></i>{{ $nearCapacityRooms->count() }} rooms are 80%+ full</span><span><i class="legend-full"></i>{{ $fullyOccupiedRoomCount }} rooms are full</span><span><i class="legend-overdue"></i>Red outline: overdue</span></div>
+                    <div class="owner-room-legend"><span><i class="legend-vacant"></i>{{ $vacantRoomCount }} vacant rooms</span><span><i class="legend-occupied"></i>Occupied</span><span><i class="legend-near"></i>{{ $nearCapacityRooms->count() }} rooms are 80%+ full</span><span><i class="legend-full"></i>{{ $fullyOccupiedRoomCount }} rooms are full</span><span><i class="legend-overdue"></i>Red outline: overdue</span></div>
                 </section>
                 <article class="owner-action-card"><div class="owner-section-heading"><div><span class="dashboard-kicker">Action center</span><h2>Needs attention</h2></div></div><button type="button" data-dashboard-target="overdue-billings"><i class="bi bi-cash-stack"></i><span><strong>{{ $overdueBillingCount }} overdue billings</strong><small>Review balances and contact tenants</small></span><i class="bi bi-chevron-right"></i></button><button type="button" data-dashboard-target="rooms"><i class="bi bi-door-open"></i><span><strong>{{ $vacantBedCount }} vacant beds</strong><small>Review rooms ready to fill</small></span><i class="bi bi-chevron-right"></i></button><button type="button" data-dashboard-target="complaints"><i class="bi bi-chat-left-text"></i><span><strong>{{ $pendingComplaintCount }} open complaints</strong><small>Check pending service requests</small></span><i class="bi bi-chevron-right"></i></button></article>
             </section>
@@ -474,7 +482,7 @@
                                     month</span><span><i class="bi bi-people"
                                         aria-hidden="true"></i>{{ $room->tenants_count }} /
                                     {{ $room->maximum_tenants }} tenants</span><span><i class="bi bi-person-vcard"
-                                        aria-hidden="true"></i>{{ $room->gender_allowed ?: 'All residents' }}</span>
+                                        aria-hidden="true"></i>{{ in_array(strtolower(trim((string) $room->gender_allowed)), ['', 'any', 'all', 'all residents'], true) ? 'All genders' : $room->gender_allowed }}</span>
                             </div>
                             <div class="admin-progress"><span
                                     style="width: {{ min(100, ($room->tenants_count / max(1, $room->maximum_tenants)) * 100) }}%"></span>
@@ -546,11 +554,9 @@
                             <div class="annual-revenue-chart" role="img"
                                 aria-label="Monthly revenue for {{ $selectedRevenueYear }}">
                                 @foreach ($selectedYearMonthlyRevenue as $month)
-                                    <div class="annual-revenue-bar">
-                                        @if ($month['amount'] > 0)
-                                        <strong>₱{{ number_format($month['amount'] / 1000, 0) }}k</strong>@else<span
-                                                class="annual-revenue-zero">—</span>
-                                        @endif
+                                    <div class="annual-revenue-bar"
+                                        title="{{ $month['label'] }} revenue: PHP {{ number_format($month['amount'], 2) }}">
+                                        <strong>₱{{ number_format($month['amount'], 0) }}</strong>
                                         <div class="annual-revenue-bar-track">
                                             <span
                                                 style="height: {{ $month['amount'] ? max(4, ($month['amount'] / $yearlyRevenueMax) * 100) : 0 }}%"></span>
@@ -646,9 +652,9 @@
                                 min="0" step="10" value="{{ old('electricity_bill', 0) }}"></label>
                         <label>Other charges<input class="form-control" name="others" type="number" min="0"
                                 step="10" value="{{ old('others', 0) }}"></label>
-                        <label>Other charge note<input class="form-control" name="others_description"
-                                maxlength="1000" value="{{ old('others_description') }}"
-                                placeholder="Optional"></label>
+                        <label>Other charge description<textarea class="form-control" name="others_description"
+                                rows="3" maxlength="1000"
+                                placeholder="Optional description for other charges">{{ old('others_description') }}</textarea></label>
                     </div>
                     <div class="billing-form-footer"><small data-billing-eligibility></small><button
                             class="tenant-add-button" type="submit"><i class="bi bi-plus-lg"
@@ -939,8 +945,15 @@
                                     <td><span
                                             class="admin-status admin-status-{{ str_replace(' ', '-', strtolower($complaint->status)) }}">{{ ucfirst($complaint->status) }}</span>
                                     </td>
-                                    <td><button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="modal"
-                                            data-bs-target="#adminComplaintModal{{ $complaint->complaint_id }}">View</button></td>
+                                    <td class="inquiry-actions-cell">
+                                        <div class="inquiry-action-group">
+                                            <button class="btn btn-sm inquiry-view-button inquiry-action-button"
+                                                type="button" data-bs-toggle="modal"
+                                                data-bs-target="#adminComplaintModal{{ $complaint->complaint_id }}"
+                                                title="View tenant complaint"><i class="bi bi-eye"
+                                                    aria-hidden="true"></i><span>View</span></button>
+                                        </div>
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
@@ -1026,6 +1039,12 @@
                                                 id="billing_other_charges" name="others" type="number"
                                                 min="0" step="10"
                                                 value="{{ old('others', 0) }}"></label>
+                                    </div>
+                                    <div class="mt-3">
+                                        <label class="form-label" for="billing_others_description">Description for other charges</label>
+                                        <textarea class="form-control" id="billing_others_description"
+                                            name="others_description" rows="3" maxlength="1000"
+                                            placeholder="Example: Replacement water valve, cleaning supplies...">{{ old('others_description') }}</textarea>
                                     </div>
                                 </section>
                                 <div class="billing-deadline-notice">

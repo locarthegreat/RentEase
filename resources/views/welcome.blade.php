@@ -52,7 +52,6 @@
                     </svg>
                 </button>
                 <a class="n-btn n-btn-line n-hide-sm" href="{{ route('login') }}">Login</a>
-                <a class="n-btn n-btn-solid n-hide-sm" href="#inquiry">Send an inquiry</a>
                 <button class="n-icon-btn n-menu-btn" type="button" aria-expanded="false" aria-controls="n-nav"
                     aria-label="Menu">
                     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"

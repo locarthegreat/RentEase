@@ -168,3 +168,100 @@ test('shows tenants with uppercase statuses in the owner directories', function 
         ->assertSee('Partial payment received through cash.')
         ->assertSee('₱1,500.00');
 });
+
+test('duplicate tenant email validation keeps the add modal open and highlights the email', function (): void {
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+    $roomId = DB::table('rooms')->insertGetId([
+        'room_number' => '202',
+        'building_number' => 'B',
+        'building_address' => '2 Main Street',
+        'gender_allowed' => 'Any',
+        'tenants_count' => 1,
+        'maximum_tenants' => 2,
+        'availability_status' => 'OCCUPIED',
+        'rent_price' => 5000,
+    ]);
+    DB::table('tenants')->insert([
+        'tenant_name' => 'Existing Tenant',
+        'tenant_age' => 25,
+        'tenant_address' => '2 Main Street',
+        'tenant_email' => 'taken@example.test',
+        'tenant_number' => '555-0101',
+        'tenant_gender' => 'Female',
+        'room_id' => $roomId,
+        'move_in_date' => '2026-11-01',
+        'status' => 'Active',
+    ]);
+    DB::table('accounts')->insert([
+        'name' => 'Existing Tenant',
+        'username' => 'taken@example.test',
+        'password' => 'tenant-password',
+        'role' => 'tenant',
+    ]);
+
+    $response = $this->actingAs($owner)
+        ->from(route('admin.dashboard'))
+        ->followingRedirects()
+        ->post(route('admin.tenants.store'), [
+            'tenant_name' => 'Duplicate Email Tenant',
+            'tenant_email' => 'taken@example.test',
+            'tenant_age' => 24,
+            'tenant_address' => '2 Main Street',
+            'tenant_number' => '555-0102',
+            'tenant_gender' => 'Female',
+            'room_id' => $roomId,
+            'move_in_date' => '2026-11-29',
+            'status' => 'Active',
+            'form_context' => 'tenants',
+            'form_modal' => 'addTenantModal',
+        ]);
+
+    $response->assertOk()
+        ->assertSee('data-validation-modal="addTenantModal"', false)
+        ->assertSee('data-swal-type="warning"', false)
+        ->assertSee('data-invalid-name="tenant_email"', false)
+        ->assertSee('class="form-control is-invalid" id="tenant_email"', false)
+        ->assertDontSee('class="form-control is-invalid" id="tenant_email_1"', false)
+        ->assertSee('The tenant email has already been taken.');
+});
+
+test('new rooms are created vacant without asking for availability', function (): void {
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertSee('All genders')
+        ->assertDontSee('id="availability_status"', false);
+
+    $this->post(route('admin.rooms.store'), [
+        'room_number' => '202',
+        'building_number' => 'B',
+        'building_address' => '2 Main Street',
+        'rent_price' => 5000,
+        'maximum_tenants' => 2,
+        'gender_allowed' => 'Any',
+        'availability_status' => 'OCCUPIED',
+    ])->assertRedirect(route('admin.dashboard').'#rooms');
+
+    $this->assertDatabaseHas('rooms', [
+        'room_number' => '202',
+        'availability_status' => 'VACANT',
+        'tenants_count' => 0,
+    ]);
+
+    $this->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertSee('id="gender_allowed_1"', false)
+        ->assertSee('All genders');
+});

@@ -41,6 +41,9 @@ Route::post('/password/forgot/{accountType}', [PasswordResetController::class, '
 Route::get('/password/verify/{accountType}', [PasswordResetController::class, 'verifyForm'])
     ->whereIn('accountType', ['tenant', 'admin'])
     ->name('password.reset.otp');
+Route::post('/password/verify/{accountType}/resend', [PasswordResetController::class, 'resendOtp'])
+    ->whereIn('accountType', ['tenant', 'admin'])
+    ->name('password.reset.otp.resend');
 Route::post('/password/verify/{accountType}', [PasswordResetController::class, 'verifyOtp'])
     ->whereIn('accountType', ['tenant', 'admin'])
     ->name('password.reset.otp.verify');

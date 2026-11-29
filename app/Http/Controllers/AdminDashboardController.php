@@ -316,7 +316,6 @@ class AdminDashboardController extends Controller
             'activeTenantCount' => $tenants->count(),
             'fullyOccupiedRoomCount' => $rooms->filter(fn (object $room): bool => $room->maximum_tenants > 0 && $room->tenants_count >= $room->maximum_tenants)->count(),
             'vacantRoomCount' => $rooms->where('tenants_count', 0)->count(),
-            'occupiedRoomCount' => $rooms->where('tenants_count', '>', 0)->count(),
             'availableRoomCount' => $rooms->where('availability_status', '!=', 'FULL')->count(),
             'pendingBillingCount' => $billings->whereIn('status', ['unpaid', 'partial', 'overdue'])->count(),
             'overdueBillingCount' => $overdueBillings->count(),

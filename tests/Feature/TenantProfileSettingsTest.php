@@ -16,6 +16,8 @@ beforeEach(function (): void {
         $table->string('username')->unique();
         $table->string('password');
         $table->string('role');
+        $table->binary('profile_image')->nullable();
+        $table->string('profile_image_mime')->nullable();
     });
     Schema::create('tenants', function (Blueprint $table): void {
         $table->increments('tenant_id');
@@ -27,6 +29,7 @@ beforeEach(function (): void {
         $table->unsignedInteger('room_id')->nullable();
         $table->date('move_in_date')->nullable();
         $table->binary('image')->nullable();
+        $table->string('image_mime')->nullable();
     });
     Schema::create('rooms', function (Blueprint $table): void {
         $table->increments('room_id');
@@ -113,6 +116,28 @@ function tenantProfileSettingsAccount(): Accounts
 {
     return Accounts::query()->where('username', 'taylor@example.test')->firstOrFail();
 }
+
+test('title-cases tenant name and address when saving profile settings', function (): void {
+    $this->actingAs(tenantProfileSettingsAccount())
+        ->from(route('tenant.dashboard'))
+        ->patch(route('profile.settings.update'), [
+            ...tenantProfileSettingsPayload(),
+            'name' => 'taylor john doe',
+            'address' => '123 main street, nasugbu',
+        ])
+        ->assertRedirect(route('tenant.dashboard'));
+
+    $this->assertDatabaseHas('tenants', [
+        'tenant_id' => 1,
+        'tenant_name' => 'Taylor John Doe',
+        'tenant_address' => '123 Main Street, Nasugbu',
+    ]);
+
+    $this->assertDatabaseHas('accounts', [
+        'username' => 'taylor@example.test',
+        'name' => 'Taylor John Doe',
+    ]);
+});
 
 test('stores a tenant photo and preserves it when settings are saved without another upload', function (): void {
     $previousPhoto = 'previous photo';

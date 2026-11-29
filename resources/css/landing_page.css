@@ -148,11 +148,15 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
+    max-width: 100%;
     min-height: 2.75rem;
     padding: 0.55rem 1.2rem;
     border: 1.5px solid transparent;
     border-radius: var(--n-radius);
     font: 600 0.975rem/1 var(--n-body);
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
     cursor: pointer;
     transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
@@ -627,14 +631,20 @@
 
 /* ---------- Photo viewer ---------- */
 .n-lightbox {
+    position: fixed;
+    inset: 0;
+    margin: auto;
     width: min(92vw, 640px);
-    max-height: 94vh;
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
     padding: 0;
     border: 0;
     border-radius: var(--n-photo-radius);
     background: var(--n-surface);
     color: var(--n-ink);
-    overflow: hidden;
+    overflow: auto;
+    overscroll-behavior: contain;
 }
 
 .n-lightbox[open] {
@@ -647,7 +657,8 @@
 
 .n-lightbox img {
     width: 100%;
-    max-height: calc(94vh - 4rem);
+    max-height: calc(100vh - 7rem);
+    max-height: calc(100dvh - 7rem);
     object-fit: contain;
     background: #0c0f0c;
 }
@@ -664,8 +675,8 @@
     right: 0.6rem;
     display: grid;
     place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
     border: 0;
     border-radius: 999px;
     background: rgba(0, 0, 0, 0.6);
@@ -787,5 +798,9 @@
 
     .n-actions .n-btn {
         flex: 1 1 100%;
+    }
+
+    .n-form [data-inquiry-submit] {
+        width: 100%;
     }
 }

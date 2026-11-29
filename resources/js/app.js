@@ -4,6 +4,44 @@ import Swal from 'sweetalert2';
 
 window.Swal = Swal;
 
+const invalidForms = new WeakSet();
+
+document.addEventListener('invalid', (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLElement)) {
+        return;
+    }
+
+    field.classList.add('is-invalid');
+    field.dataset.clientInvalid = 'true';
+    event.preventDefault();
+
+    const form = field.closest('form');
+    if (!form || invalidForms.has(form)) {
+        return;
+    }
+
+    invalidForms.add(form);
+    window.Swal.fire({
+        icon: 'warning',
+        title: 'Input is invalid',
+        text: 'Please correct the highlighted fields before continuing.',
+        confirmButtonColor: '#176b52',
+        confirmButtonText: 'Okay',
+    }).then(() => invalidForms.delete(form));
+}, true);
+
+const clearClientInvalidState = (event) => {
+    const field = event.target;
+    if (field instanceof HTMLElement && field.dataset.clientInvalid === 'true' && field.checkValidity()) {
+        field.classList.remove('is-invalid');
+        delete field.dataset.clientInvalid;
+    }
+};
+
+document.addEventListener('input', clearClientInvalidState);
+document.addEventListener('change', clearClientInvalidState);
+
 const readStoredTheme = () => {
     try {
         return window.localStorage.getItem('rentease-theme');
@@ -52,6 +90,37 @@ if (document.readyState === 'loading') {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const validationModal = document.body.dataset.validationModal;
+    const validationScope = validationModal ? document.getElementById(validationModal) : null;
+    const validationFields = validationScope || document;
+
+    document.querySelectorAll('[data-invalid-inputs] [data-invalid-name]').forEach((errorField) => {
+        const name = errorField.dataset.invalidName;
+        const bracketName = name.replace(/\.(\d+)/g, '[$1]');
+        const field = Array.from(validationFields.querySelectorAll('input, select, textarea'))
+            .find((input) => input.name === name || input.name === bracketName || input.id === name);
+        field?.classList.add('is-invalid');
+    });
+
+    document.querySelectorAll('form').forEach((form) => {
+        form.addEventListener('submit', () => {
+            const modal = form.closest('.modal');
+            if (!modal?.id) {
+                return;
+            }
+
+            let modalInput = form.querySelector('input[name="form_modal"]');
+            if (!modalInput) {
+                modalInput = document.createElement('input');
+                modalInput.type = 'hidden';
+                modalInput.name = 'form_modal';
+                form.append(modalInput);
+            }
+
+            modalInput.value = modal.id;
+        });
+    });
+
     document.querySelectorAll('[data-confirm-logout]').forEach((form) => {
         form.addEventListener('submit', (event) => {
             event.preventDefault();

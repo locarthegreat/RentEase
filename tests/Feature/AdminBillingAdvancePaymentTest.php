@@ -94,6 +94,31 @@ function createAdvanceBillingTenant(float $rent = 5000): int
     ]);
 }
 
+test('stores and emails the other charge description', function (): void {
+    Mail::fake();
+    $owner = createAdvanceBillingOwner();
+    $tenantId = createAdvanceBillingTenant();
+
+    $this->actingAs($owner)->post(route('admin.billings.store'), [
+        'tenant_id' => $tenantId,
+        'billing_date' => '2026-11-23',
+        'water_bill' => 100,
+        'electricity_bill' => 200,
+        'others' => 350,
+        'others_description' => 'Replacement water valve and cleaning supplies',
+    ])->assertRedirect(route('admin.dashboard').'#billings');
+
+    $this->assertDatabaseHas('billings', [
+        'tenant_id' => $tenantId,
+        'others' => 350,
+        'others_description' => 'Replacement water valve and cleaning supplies',
+    ]);
+
+    Mail::assertSent(BillingCreatedMail::class, function (BillingCreatedMail $mail): bool {
+        return $mail->billing['others_description'] === 'Replacement water valve and cleaning supplies';
+    });
+});
+
 test('automatically applies partial advance credit and sends billing and receipt emails', function (): void {
     Mail::fake();
     $owner = createAdvanceBillingOwner();

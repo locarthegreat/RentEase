@@ -23,6 +23,31 @@
     --bs-btn-hover-border-color: #125541;
 }
 
+.dashboard-body button,
+.dashboard-body .btn {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+}
+
+.dashboard-body .modal-dialog {
+    align-items: center;
+    display: flex;
+    margin-left: auto;
+    margin-right: auto;
+    min-height: calc(100% - var(--bs-modal-margin) - var(--bs-modal-margin));
+}
+
+.dashboard-body .modal-footer {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.dashboard-body .modal-footer > * {
+    max-width: 100%;
+    min-width: 0;
+}
+
 .dashboard-body {
     background: var(--dashboard-bg);
     color: var(--dashboard-text);
@@ -1349,6 +1374,17 @@
     box-shadow: 0 0 0 3px rgba(23, 107, 82, 0.12);
 }
 
+.request-modal .form-control.is-invalid,
+.request-modal .form-select.is-invalid {
+    border-color: var(--bs-form-invalid-border-color);
+}
+
+.request-modal .form-control.is-invalid:focus,
+.request-modal .form-select.is-invalid:focus {
+    border-color: var(--bs-form-invalid-border-color);
+    box-shadow: 0 0 0 3px rgba(var(--bs-danger-rgb), 0.15);
+}
+
 .request-row {
     align-items: center;
     background: transparent;
@@ -2138,6 +2174,11 @@
     padding: 6px 10px;
 }
 
+.modal-photo-upload-button.is-invalid {
+    border-color: var(--bs-form-invalid-border-color);
+    color: var(--bs-form-invalid-color);
+}
+
 .modal-photo-upload-input:focus-visible + .modal-photo-upload-button {
     outline: 3px solid rgba(23, 107, 82, 0.25);
     outline-offset: 2px;
@@ -2600,4 +2641,39 @@
 [data-theme="dark"] .owner-room-legend,
 [data-theme="dark"] .owner-rooms-empty {
     color: var(--dashboard-muted);
+}
+
+.owner-upcoming-dialog {
+    inset: 0;
+    max-height: min(calc(100dvh - 2rem), 680px);
+    position: fixed;
+}
+
+@media (max-width: 700px) {
+    .dashboard-body .modal-footer > :not(.btn-close) {
+        flex: 1 1 9rem;
+        min-height: 2.75rem;
+    }
+
+    .tenant-account-action > .btn,
+    .tenant-billing-pay-button {
+        justify-content: center;
+        min-height: 2.75rem;
+        width: 100%;
+    }
+
+    .owner-upcoming-dialog {
+        padding: 16px;
+        width: calc(100% - 1rem);
+    }
+
+    .owner-upcoming-list li {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .owner-upcoming-due {
+        text-align: left;
+    }
 }

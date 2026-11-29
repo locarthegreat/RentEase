@@ -70,6 +70,84 @@ function createTenantDashboardSchema(): void
     });
 }
 
+test('highlights invalid fields when a tenant submits a new complaint', function (): void {
+    createTenantDashboardSchema();
+    $account = new Accounts([
+        'name' => 'Taylor Tenant',
+        'username' => 'taylor@example.test',
+        'role' => 'tenant',
+    ]);
+    DB::table('tenants')->insert([
+        'tenant_id' => 1,
+        'tenant_email' => 'taylor@example.test',
+        'tenant_name' => 'Taylor Tenant',
+        'status' => 'Active',
+        'room_id' => null,
+    ]);
+
+    $response = $this->actingAs($account)
+        ->from(route('tenant.dashboard'))
+        ->followingRedirects()
+        ->post(route('tenant.complaints.store'), [
+            'subject' => '',
+            'description' => 'The kitchen faucet is leaking.',
+            'form_modal' => 'requestModal',
+        ]);
+
+    $response->assertOk()
+        ->assertSee('data-validation-modal="requestModal"', false)
+        ->assertSee('id="request_subject"', false);
+
+    $html = $response->getContent();
+    $fieldPosition = strpos($html, 'id="request_subject"');
+    expect($fieldPosition)->not->toBeFalse();
+    expect(substr($html, max(0, $fieldPosition - 100), 100))->toContain('is-invalid');
+});
+
+test('highlights invalid fields when a tenant edits a complaint', function (): void {
+    createTenantDashboardSchema();
+    $account = new Accounts([
+        'name' => 'Taylor Tenant',
+        'username' => 'taylor@example.test',
+        'role' => 'tenant',
+    ]);
+    DB::table('tenants')->insert([
+        'tenant_id' => 1,
+        'tenant_email' => 'taylor@example.test',
+        'tenant_name' => 'Taylor Tenant',
+        'status' => 'Active',
+        'room_id' => null,
+    ]);
+    DB::table('complaints')->insert([
+        'complaint_id' => 1,
+        'tenant_id' => 1,
+        'room_id' => null,
+        'subject' => 'Leaking faucet',
+        'description' => 'The kitchen faucet is leaking.',
+        'status' => 'pending',
+        'sent_at' => '2026-11-10 09:00:00',
+    ]);
+
+    $response = $this->actingAs($account)
+        ->from(route('tenant.dashboard'))
+        ->followingRedirects()
+        ->put(route('tenant.complaints.update', 1), [
+            'editing_complaint' => 1,
+            'form_modal' => 'editComplaintModal1',
+            'edit_subject' => '',
+            'edit_description' => 'The kitchen faucet is leaking.',
+        ]);
+
+    $response->assertOk()
+        ->assertSee('data-validation-modal="editComplaintModal1"', false)
+        ->assertSee('id="edit_subject_1"', false);
+
+    $html = $response->getContent();
+    $fieldPosition = strpos($html, 'id="edit_subject_1"');
+    expect($fieldPosition)->not->toBeFalse();
+    expect(substr($html, max(0, $fieldPosition - 100), 100))->toContain('is-invalid');
+});
+
 test('shows the tenant balance, next bill, home details, and latest payment', function (): void {
     createTenantDashboardSchema();
     $account = new Accounts([
@@ -140,4 +218,8 @@ test('shows the tenant balance, next bill, home details, and latest payment', fu
         ->assertSee('₱1,000.00')
         ->assertSee('OPEN MAINTENANCE REQUESTS')
         ->assertSee('1 pending');
+
+    $html = $response->getContent();
+    expect(strpos($html, 'id="request_image"'))->toBeLessThan(strpos($html, 'id="request_room"'))
+        ->and(strpos($html, 'id="edit_image_1"'))->toBeLessThan(strpos($html, 'id="edit_subject_1"'));
 });

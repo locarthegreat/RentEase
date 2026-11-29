@@ -17,7 +17,9 @@
 
     $reopenModal = '';
 
-    if ($hasEditErrors) {
+    if ($errors->any() && old('form_modal')) {
+        $reopenModal = old('form_modal');
+    } elseif ($hasEditErrors) {
         $reopenModal = 'editComplaintModal' . $editingComplaintId;
     } elseif ($hasPaymentErrors) {
         $reopenModal = 'payBillModal';

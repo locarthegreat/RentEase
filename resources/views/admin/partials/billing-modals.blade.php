@@ -50,6 +50,12 @@
                                         name="others" type="number" min="0" step="10"
                                         value="{{ $billing->others }}" required></label>
                             </div>
+                            <div class="mt-3">
+                                <label class="form-label" for="edit_others_description{{ $billing->billing_id }}">Description for other charges</label>
+                                <textarea class="form-control" id="edit_others_description{{ $billing->billing_id }}"
+                                    name="others_description" rows="3" maxlength="1000"
+                                    placeholder="Optional description for other charges">{{ old('others_description', $billing->others_description) }}</textarea>
+                            </div>
                         </section>
                         <div class="billing-edit-total">
                             <span>Current total</span><strong>&#8369;{{ number_format($billingTotal, 2) }}</strong>

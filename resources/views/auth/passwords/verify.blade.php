@@ -35,13 +35,21 @@
                         @enderror
                     </div>
                     <button class="btn btn-primary w-100" type="submit">Verify code</button>
-                    <a class="btn btn-light w-100 mt-3"
-                        href="{{ route('password.reset.request', ['accountType' => $accountType]) }}">
-                        Request a new code
-                    </a>
-                    <a class="link-green d-block mt-3 text-center"
-                        href="{{ route($accountType === 'admin' ? 'admin.login' : 'login') }}">Back to login</a>
                 </form>
+                <form method="POST" action="{{ route('password.reset.otp.resend', ['accountType' => $accountType]) }}"
+                    data-otp-resend data-cooldown-seconds="{{ $resendCooldownSeconds }}">
+                    @csrf
+                    <button class="btn btn-light w-100" type="submit" data-otp-resend-button
+                        @disabled($resendCooldownSeconds > 0)>
+                        @if ($resendCooldownSeconds > 0)
+                            Resend code in <span data-otp-resend-countdown>{{ sprintf('%02d:%02d', intdiv($resendCooldownSeconds, 60), $resendCooldownSeconds % 60) }}</span>
+                        @else
+                            Resend code
+                        @endif
+                    </button>
+                </form>
+                <a class="link-green d-block mt-3 text-center"
+                    href="{{ route($accountType === 'admin' ? 'admin.login' : 'login') }}">Back to login</a>
             </section>
         </div>
     </main>

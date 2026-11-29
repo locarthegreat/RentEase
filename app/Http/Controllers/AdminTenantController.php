@@ -27,9 +27,6 @@ class AdminTenantController extends Controller
         $imageMime = $request->hasFile('image')
             ? $request->file('image')->getMimeType()
             : null;
-        $imageMime = $request->hasFile('image')
-            ? $request->file('image')->getMimeType()
-            : null;
 
         $temporaryPassword = self::DEFAULT_TENANT_PASSWORD;
 
@@ -166,6 +163,9 @@ class AdminTenantController extends Controller
 
         $image = $request->hasFile('image')
             ? $request->file('image')->getContent()
+            : null;
+        $imageMime = $request->hasFile('image')
+            ? $request->file('image')->getMimeType()
             : null;
 
         try {

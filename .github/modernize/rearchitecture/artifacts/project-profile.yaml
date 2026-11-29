@@ -1,0 +1,50 @@
+project:
+  scope_path: "."
+  loc: 14123
+  languages: [PHP, JavaScript]
+  git: false
+  structure:
+    app: "Laravel application code"
+    bootstrap: "Laravel bootstrap"
+    config: "Framework configuration"
+    database: "Migrations and seeders"
+    public: "Web entry point and public assets"
+    resources: "Views and frontend resources"
+    routes: "Application routes"
+    storage: "Runtime storage"
+    tests: "Automated tests"
+    vendor: "Installed Composer dependencies; excluded from target"
+  notes: "Single Laravel rental application; target is a separate standalone native PHP project."
+
+assessment:
+  change_type: rewrite
+  rationale: |
+    Replace the Laravel framework runtime with a standalone native PHP application
+    in a separate destination while preserving the existing user-facing flows.
+  transformations:
+    - fromStack: Laravel
+      fromStackVersion: "see source manifests"
+      toStack: Native PHP
+      toStackVersion: "Native PHP; no Composer/framework runtime"
+  grouping_needed: false
+  deep_planning: false
+
+progress_sync:
+  run_id: a70d81d9-9c0b-4781-8796-a35a3ccea0ba
+  grouping_mode: none
+  execution_mode: all-at-once
+  plan_start_time: "2026-11-26T02:43:10Z"
+  plan_completed_time: "2026-11-26T02:46:13Z"
+  execution_start_time: "2026-11-26T02:46:13Z"
+  execution_completed_time:
+  validation_start_time:
+  validation_completed_time:
+  total_phases: 8
+  completed_phases: 2
+  total_modules: 1
+  completed_modules: 0
+  total_tasks: 22
+  completed_tasks: 10
+  total_commits: 0
+  build_verified: false
+  test_verified: false

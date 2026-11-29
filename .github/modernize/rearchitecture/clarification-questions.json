@@ -1,0 +1,583 @@
+{
+  "schema": "clarification-questions/v1",
+  "generated_at": "2026-11-26T02:43:10Z",
+  "user_input": "Implement the user's request: create a separate standalone project at `C:\\xampp\\htdocs\\rentease`, based on the current RentEase Laravel project in the workspace, but remove Laravel/framework dependencies and implement with native PHP only. The source checkout has pre-existing worktree changes; do not modify any files in the source checkout or overwrite/delete any existing unrelated files. The target directory does not currently exist. Build the runnable target there, with a front controller/router, PHP templates, native PDO/database configuration, sessions/auth/CSRF as required, and no Composer/framework runtime. Preserve the app's primary existing user-facing flows and use the source app as the behavior reference. Avoid copying `.env`, secrets, `vendor`, `node_modules`, `public/hot`, generated caches or database contents. Reuse public UI assets only as appropriate. Do not write plans/docs unless needed by the user request. Inspect source routes, views, migrations/models/controllers as needed; work only in the target folder. Validate PHP syntax and that target starts locally; report implemented feature coverage and any limitations. Stop when the native PHP project is runnable at the requested destination.",
+  "title": "Laravel to Standalone Native PHP",
+  "assessment_snapshot": {
+    "intro": "The workspace contains a single PHP Laravel application and its public UI resources; the requested output is a separate native PHP project.",
+    "bullets": [
+      "Recon measured approximately 14,123 nonblank PHP and JavaScript lines in one application.",
+      "The source repository is a Git checkout with existing uncommitted changes; source files must remain untouched.",
+      "The target destination is C:\\xampp\\htdocs\\rentease and must use native PHP templates, PDO, sessions/auth/CSRF, and no Composer/framework runtime."
+    ]
+  },
+  "proposed_outcome": "Create a separately runnable native PHP application at C:\\xampp\\htdocs\\rentease that preserves the source app's primary user-facing flows, avoids copying secrets and generated/runtime content, and is verified for PHP syntax and local startup.",
+  "scope": [
+    "frontend",
+    "backend",
+    "generic"
+  ],
+  "status": "answered",
+  "questions": [
+    {
+      "id": "F1",
+      "kit": "frontend",
+      "field": "target.framework",
+      "title": "Target frontend approach",
+      "question": "Confirm the frontend rendering approach for the standalone app.",
+      "importance": "required",
+      "impact": 4,
+      "recommended": "Native PHP server-rendered templates with existing public CSS/JS assets as appropriate",
+      "default": null,
+      "prefilled": true,
+      "prefilled_value": "Native PHP server-rendered templates with existing public CSS/JS assets as appropriate",
+      "answer": {
+        "value": "Native PHP server-rendered templates with existing public CSS/JS assets as appropriate",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Native PHP server-rendered templates with existing public CSS/JS assets as appropriate",
+          "label": "Native PHP server-rendered templates; reuse existing public UI assets as appropriate"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F2",
+      "kit": "frontend",
+      "field": "target.component_library",
+      "title": "UI component library",
+      "question": "Should the rewrite use a UI component library, or keep the existing asset-based UI without introducing a new library?",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "No new component library; reuse compatible existing UI assets",
+      "default": null,
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "No new component library; reuse compatible existing UI assets",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "No new component library; reuse compatible existing UI assets",
+          "label": "No new component library; reuse compatible existing UI assets"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F3",
+      "kit": "frontend",
+      "field": "visual.screenshots",
+      "title": "Visual reference",
+      "question": "What visual reference should guide the UI? You may provide screenshot paths or URLs, or confirm that source templates and styles are the reference.",
+      "importance": "required",
+      "impact": 4,
+      "recommended": null,
+      "default": null,
+      "prefilled": true,
+      "prefilled_value": "Use the existing source views and public assets as the behavior/UI reference; no screenshot files were supplied.",
+      "answer": {
+        "value": "Use the existing source views and public assets as the behavior/UI reference; no screenshot files were supplied.",
+        "source": "user"
+      },
+      "depends_on": null,
+      "type": "text",
+      "options": []
+    },
+    {
+      "id": "F4",
+      "kit": "frontend",
+      "field": "visual.design_system",
+      "title": "Design system",
+      "question": "What design-system or visual-fidelity requirement should the new templates follow?",
+      "importance": "required",
+      "impact": 4,
+      "recommended": "Preserve existing visual design using the source CSS/assets where compatible",
+      "default": "match existing pixel-by-pixel using extracted CSS custom properties",
+      "prefilled": true,
+      "prefilled_value": "Preserve existing visual design using the source CSS/assets where compatible",
+      "answer": {
+        "value": "Preserve existing visual design using the source CSS/assets where compatible",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Preserve existing visual design using the source CSS/assets where compatible",
+          "label": "Preserve existing visual design using source CSS/assets where compatible"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F5",
+      "kit": "frontend",
+      "field": "compliance.accessibility",
+      "title": "Accessibility target",
+      "question": "Which accessibility standard should the rewrite target?",
+      "importance": "recommended",
+      "impact": 2,
+      "recommended": "WCAG 2.1 AA",
+      "default": "WCAG 2.1 AA",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "WCAG 2.1 AA",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "WCAG 2.1 AA",
+          "label": "WCAG 2.1 AA"
+        },
+        {
+          "value": "No additional accessibility requirement",
+          "label": "No additional accessibility requirement"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F6",
+      "kit": "frontend",
+      "field": "compatibility.browsers",
+      "title": "Browser compatibility",
+      "question": "Which browser compatibility target should the standalone UI support?",
+      "importance": "recommended",
+      "impact": 2,
+      "recommended": "Modern evergreen browsers",
+      "default": "modern evergreen (Chrome, Firefox, Safari, Edge — latest 2 major versions)",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "modern evergreen (Chrome, Firefox, Safari, Edge — latest 2 major versions)",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Modern evergreen browsers",
+          "label": "Modern evergreen browsers (Chrome, Firefox, Safari, Edge — latest 2 major versions)"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F7",
+      "kit": "frontend",
+      "field": "responsive.breakpoints",
+      "title": "Responsive behavior",
+      "question": "Should the rewrite preserve the existing responsive behavior, and if so, which source breakpoints are authoritative?",
+      "importance": "recommended",
+      "impact": 2,
+      "recommended": "Preserve the current responsive layouts and breakpoints",
+      "default": "mobile-first using existing breakpoints detected from codebase",
+      "prefilled": true,
+      "prefilled_value": "Preserve the current responsive behavior; derive breakpoints from source styles",
+      "answer": {
+        "value": "Preserve the current responsive behavior; derive breakpoints from source styles",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Preserve the current responsive layouts and breakpoints",
+          "label": "Preserve current responsive layouts and breakpoints"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F8",
+      "kit": "frontend",
+      "field": "i18n.locales",
+      "title": "Locales",
+      "question": "Which locales should remain in scope?",
+      "importance": "optional",
+      "impact": 1,
+      "recommended": null,
+      "default": "preserve current locales; keep existing i18n library if present",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "preserve current locales; keep existing i18n library if present",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Preserve current locales",
+          "label": "Preserve current locales"
+        },
+        {
+          "value": "No localization beyond existing behavior",
+          "label": "No localization beyond existing behavior"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F9",
+      "kit": "frontend",
+      "field": "state_mgmt.preference",
+      "title": "Client-side state",
+      "question": "What client-side state approach should the rewritten server-rendered UI use?",
+      "importance": "optional",
+      "impact": 1,
+      "recommended": "Keep state server-rendered and use minimal existing JavaScript",
+      "default": "preserve existing pattern if identifiable; otherwise recommend minimal (component state + server-state library)",
+      "prefilled": true,
+      "prefilled_value": "Native PHP sessions and minimal JavaScript as required by existing flows",
+      "answer": {
+        "value": "Native PHP sessions and minimal JavaScript as required by existing flows",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Keep state server-rendered and use minimal existing JavaScript",
+          "label": "Keep state server-rendered and use minimal existing JavaScript"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "F10",
+      "kit": "frontend",
+      "field": "routing.preference",
+      "title": "URL routing",
+      "question": "Confirm the routing strategy for browser pages.",
+      "importance": "optional",
+      "impact": 1,
+      "recommended": "Native PHP front controller/router with existing URLs preserved where practical",
+      "default": "use the de-facto router for the chosen target framework",
+      "prefilled": true,
+      "prefilled_value": "Native PHP front controller/router",
+      "answer": {
+        "value": "Native PHP front controller/router",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Native PHP front controller/router with existing URLs preserved where practical",
+          "label": "Native PHP front controller/router; preserve existing URLs where practical"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B1",
+      "kit": "backend",
+      "field": "target.framework",
+      "title": "Backend runtime",
+      "question": "Confirm the exact native PHP runtime target/version. The request excludes Laravel and other framework/Composer runtime dependencies.",
+      "importance": "required",
+      "impact": 4,
+      "recommended": "Native PHP (version provided by the local XAMPP installation)",
+      "default": null,
+      "prefilled": true,
+      "prefilled_value": "Native PHP only, no Composer/framework runtime; target PHP version is the locally installed XAMPP version",
+      "answer": {
+        "value": "Native PHP only, no Composer/framework runtime; target PHP version is the locally installed XAMPP version",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Native PHP (version provided by the local XAMPP installation)",
+          "label": "Native PHP; use the local XAMPP PHP runtime"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B2",
+      "kit": "backend",
+      "field": "api.contract_preservation",
+      "title": "Route and API compatibility",
+      "question": "How strictly must existing HTTP paths, request/response behavior, and status codes be preserved?",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "Preserve existing user-facing routes and externally used contracts where identifiable",
+      "default": "must preserve",
+      "prefilled": true,
+      "prefilled_value": "Preserve the app's primary existing user-facing flows; exact API contract preservation was not specified",
+      "answer": {
+        "value": "Preserve the app's primary existing user-facing flows; exact API contract preservation was not specified",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Preserve existing user-facing routes and externally used contracts where identifiable",
+          "label": "Preserve existing user-facing routes and externally used contracts where identifiable"
+        },
+        {
+          "value": "Preserve only the primary user-facing flows; route changes are acceptable",
+          "label": "Preserve primary user-facing flows; route changes are acceptable"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B3",
+      "kit": "backend",
+      "field": "data.migration_strategy",
+      "title": "Database strategy",
+      "question": "How should the native PHP application use the existing database and schema?",
+      "importance": "required",
+      "impact": 5,
+      "recommended": "Reuse the existing database and schema; configure native PDO without importing database contents into the target",
+      "default": "TBD / assess in research phase",
+      "prefilled": true,
+      "prefilled_value": "Use native PDO/database configuration; database strategy and whether any existing schema/data should be reused were not fully specified",
+      "answer": {
+        "value": "Use native PDO/database configuration; database strategy and whether any existing schema/data should be reused were not fully specified",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Reuse the existing database and schema; configure native PDO without importing database contents into the target",
+          "label": "Reuse existing database/schema with PDO; do not copy database contents into the target"
+        },
+        {
+          "value": "Assess current schema and recommend a strategy before implementation",
+          "label": "Assess current schema and recommend a strategy before implementation"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B4",
+      "kit": "backend",
+      "field": "auth.framework",
+      "title": "Authentication approach",
+      "question": "Confirm that authentication and authorization behavior should be reproduced using native PHP sessions rather than an external auth framework.",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": "Reproduce existing auth behavior with native PHP sessions and password verification",
+      "default": "preserve existing auth mechanism; detect from codebase",
+      "prefilled": true,
+      "prefilled_value": "Implement sessions/auth/CSRF as required using native PHP",
+      "answer": {
+        "value": "Implement sessions/auth/CSRF as required using native PHP",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Reproduce existing auth behavior with native PHP sessions and password verification",
+          "label": "Reproduce existing auth behavior with native PHP sessions and password verification"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "B5",
+      "kit": "backend",
+      "field": "nfr.sla",
+      "title": "Performance expectations",
+      "question": "What performance or availability baseline should the standalone project meet?",
+      "importance": "recommended",
+      "impact": 2,
+      "recommended": null,
+      "default": "match current production baseline; no regression",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "match current production baseline; no regression",
+        "source": "default"
+      },
+      "depends_on": null,
+      "type": "text",
+      "options": []
+    },
+    {
+      "id": "G1",
+      "kit": "generic",
+      "field": "success.definition",
+      "title": "Definition of done",
+      "question": "Confirm the observable definition of success.",
+      "importance": "required",
+      "impact": 5,
+      "recommended": null,
+      "default": "feature parity with the current system; all existing user-facing behaviors preserved",
+      "prefilled": true,
+      "prefilled_value": "A standalone native PHP project exists at the requested destination, has no Composer/framework runtime, preserves primary existing user-facing flows, passes PHP syntax validation, and starts locally.",
+      "answer": {
+        "value": "A standalone native PHP project exists at the requested destination, has no Composer/framework runtime, preserves primary existing user-facing flows, passes PHP syntax validation, and starts locally.",
+        "source": "user"
+      },
+      "depends_on": null,
+      "type": "text",
+      "options": []
+    },
+    {
+      "id": "G2",
+      "kit": "generic",
+      "field": "out_of_scope",
+      "title": "Out-of-scope boundaries",
+      "question": "Confirm what must not be changed or copied into the new project.",
+      "importance": "recommended",
+      "impact": 3,
+      "recommended": null,
+      "default": "no explicit exclusions; agent will infer from project structure",
+      "prefilled": true,
+      "prefilled_value": "Do not modify source checkout or overwrite unrelated target files. Do not copy .env/secrets, vendor, node_modules, public/hot, generated caches, or database contents. No plans/docs unless needed.",
+      "answer": {
+        "value": "Do not modify source checkout or overwrite unrelated target files. Do not copy .env/secrets, vendor, node_modules, public/hot, generated caches, or database contents. No plans/docs unless needed.",
+        "source": "user"
+      },
+      "depends_on": null,
+      "type": "text",
+      "options": []
+    },
+    {
+      "id": "G3",
+      "kit": "generic",
+      "field": "existing_tests.posture",
+      "title": "Existing test policy",
+      "question": "How should the source application's existing test suite be treated during the rewrite?",
+      "importance": "recommended",
+      "impact": 2,
+      "recommended": "Use source tests as a behavior reference; run or adapt relevant tests where practical",
+      "default": "must pass",
+      "prefilled": false,
+      "prefilled_value": null,
+      "answer": {
+        "value": "must pass",
+        "source": "user"
+      },
+      "depends_on": null,
+      "options": [
+        {
+          "value": "Use source tests as a behavior reference; run or adapt relevant tests where practical",
+          "label": "Use source tests as a behavior reference; run/adapt relevant tests where practical"
+        },
+        {
+          "value": "Must preserve and pass the existing suite",
+          "label": "Must preserve and pass the existing suite"
+        },
+        {
+          "value": "Other",
+          "label": "Other"
+        }
+      ],
+      "allow_other": true,
+      "type": "single_select"
+    },
+    {
+      "id": "G4",
+      "kit": "generic",
+      "field": "target.output_location",
+      "title": "Rewrite output location",
+      "question": "Confirm the output location for the standalone native PHP rewrite.",
+      "importance": "required",
+      "impact": 5,
+      "recommended": null,
+      "default": "new sibling directory: RentEase-new",
+      "prefilled": true,
+      "prefilled_value": "C:\\xampp\\htdocs\\rentease",
+      "answer": {
+        "value": "C:\\xampp\\htdocs\\rentease",
+        "source": "user"
+      },
+      "depends_on": null,
+      "type": "text",
+      "options": []
+    },
+    {
+      "id": "G5",
+      "kit": "generic",
+      "field": "constraints.additional",
+      "title": "Additional constraints",
+      "question": "Any additional constraints, exclusions, dependencies, compliance requirements, or operational rules?",
+      "importance": "optional",
+      "impact": 1,
+      "recommended": null,
+      "default": "None beyond the decisions listed in this specification.",
+      "prefilled": true,
+      "prefilled_value": "No Composer/framework runtime; native PHP only. Keep all work in the new target folder and leave the source checkout unchanged. Validate syntax and local startup.",
+      "answer": {
+        "value": "No Composer/framework runtime; native PHP only. Keep all work in the new target folder and leave the source checkout unchanged. Validate syntax and local startup.",
+        "source": "user"
+      },
+      "depends_on": null,
+      "type": "text",
+      "options": []
+    }
+  ]
+}

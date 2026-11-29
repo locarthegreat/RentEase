@@ -1,6 +1,6 @@
 <div class="modal fade billing-modal" id="cashPaymentModal" tabindex="-1" aria-labelledby="cashPaymentModalLabel"
     aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" method="POST" action="{{ route('admin.billings.cash-payment') }}">
             @csrf
             <div class="modal-header billing-modal-header">

@@ -10,6 +10,10 @@
 </head>
 
 <body>
+    @if (session('email_not_registered'))
+        <div class="swal-flash" data-swal-type="error" data-swal-title="Email not registered"
+            data-swal-message="That email address is not registered to a {{ $accountType }} account."></div>
+    @endif
     @include('components.flash-alerts')
     @include('components.loading-screen')
     <main class="auth-shell">
@@ -28,7 +32,7 @@
                     <div class="mb-4">
                         <label class="form-label" for="email">Email address</label>
                         <input class="form-control @error('email') is-invalid @enderror" id="email" name="email"
-                            type="email" placeholder="you@example.com" value="{{ old('email') }}" required autofocus
+                            type="email" placeholder="you@example.com" value="{{ old('email', request('email')) }}" required autofocus
                             autocomplete="email">
                         @error('email')
                             <div class="invalid-feedback">{{ $message }}</div>
