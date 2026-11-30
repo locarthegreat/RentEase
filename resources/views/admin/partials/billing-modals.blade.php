@@ -25,11 +25,11 @@
                             </div>
                         </div>
                         <div class="billing-core-fields billing-core-fields-single">
-                            <label for="edit_billing_date{{ $billing->billing_id }}">Billing date<input
+                            <label for="edit_billing_date{{ $billing->billing_id }}">Billing cycle date (fixed)<input
                                     class="form-control" id="edit_billing_date{{ $billing->billing_id }}"
-                                    name="billing_date" type="date"
-                                    value="{{ \Carbon\Carbon::parse($billing->billing_date)->format('Y-m-d') }}"
-                                    required></label>
+                                    type="text"
+                                    value="{{ \Carbon\Carbon::parse($billing->billing_date)->format('M j, Y') }}"
+                                    readonly></label>
                         </div>
                         <section class="billing-charge-section">
                             <div class="billing-charge-heading">

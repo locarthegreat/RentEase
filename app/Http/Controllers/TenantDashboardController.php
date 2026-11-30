@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\PayMongoPaymentStatusService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -42,6 +43,9 @@ class TenantDashboardController extends Controller
         $billings = $tenant
             ? DB::table('billings')->where('tenant_id', $tenant->tenant_id)->orderByDesc('billing_date')->get()
             : collect();
+        $billingsByMonth = $billings
+            ->groupBy(fn (object $billing): string => Carbon::parse($billing->billing_date)->format('Y-m'))
+            ->sortKeysDesc();
         $transactionLogs = $tenant
             ? DB::table('transaction_log')
                 ->leftJoin('billings', 'billings.billing_id', '=', 'transaction_log.billing_id')
@@ -102,6 +106,7 @@ class TenantDashboardController extends Controller
             'room',
             'roommates',
             'billings',
+            'billingsByMonth',
             'complaints',
             'advancePayments',
             'pendingPaymongoPayments',

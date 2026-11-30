@@ -238,40 +238,64 @@
             <section class="dashboard-grid dashboard-grid-primary tenant-dashboard-primary-grid">
                 <article class="dashboard-card billing-card" id="billing" data-dashboard-view="billing">
                     <div class="card-heading">
-                        <div><span class="dashboard-kicker">LATEST BILL</span>
-                            <h2>Billing details</h2>
+                        <div><span class="dashboard-kicker">MONTHLY BILLING</span>
+                            <h2>Billing history</h2>
                         </div>
                         <i class="bi bi-receipt-cutoff card-icon" aria-hidden="true"></i>
                     </div>
-                    @if ($latestBilling)
-                        @php
-                            $latestBillingTotal = (float) $latestBilling->rent_amount
-                                + (float) $latestBilling->water_bill
-                                + (float) $latestBilling->electricity_bill
-                                + (float) $latestBilling->others;
-                            $latestBillingBalance = max(0, $latestBillingTotal - (float) $latestBilling->amount_paid);
-                        @endphp
-                        <div class="tenant-bill-overview">
-                            <div>
-                                <span class="tenant-bill-label">BILLING PERIOD</span>
-                                <strong>{{ \Carbon\Carbon::parse($latestBilling->billing_date)->format('F Y') }}</strong>
-                                <small>Issued {{ \Carbon\Carbon::parse($latestBilling->billing_date)->format('M j, Y') }}</small>
-                            </div>
-                            <div class="tenant-bill-total">
-                                <span class="tenant-bill-label">TOTAL CHARGES</span>
-                                <strong>₱{{ number_format($latestBillingTotal, 2) }}</strong>
-                            </div>
-                            <span class="billing-status billing-status-{{ Str::slug($latestBilling->status) }}">{{ ucfirst($latestBilling->status) }}</span>
-                        </div>
-                        <div class="tenant-bill-breakdown" aria-label="Bill charge breakdown">
-                            <div><span>Rent</span><strong>₱{{ number_format($latestBilling->rent_amount, 2) }}</strong></div>
-                            <div><span>Water</span><strong>₱{{ number_format($latestBilling->water_bill, 2) }}</strong></div>
-                            <div><span>Electricity</span><strong>₱{{ number_format($latestBilling->electricity_bill, 2) }}</strong></div>
-                            <div><span>Other charges</span><strong>₱{{ number_format($latestBilling->others, 2) }}</strong></div>
-                        </div>
-                        <div class="tenant-bill-settlement">
-                            <div><span>Paid to date</span><strong>₱{{ number_format($latestBilling->amount_paid, 2) }}</strong></div>
-                            <div><span>Balance due</span><strong>₱{{ number_format($latestBillingBalance, 2) }}</strong></div>
+                    @if ($billingsByMonth->isNotEmpty())
+                        <div class="tenant-billing-month-list">
+                            @foreach ($billingsByMonth as $month => $monthBillings)
+                                @php
+                                    $monthTotal = $monthBillings->sum(fn ($billing) => (float) $billing->rent_amount
+                                        + (float) $billing->water_bill
+                                        + (float) $billing->electricity_bill
+                                        + (float) $billing->others);
+                                @endphp
+                                <details class="tenant-billing-month" @if ($loop->first) open @endif>
+                                    <summary>
+                                        <span class="tenant-billing-month-name">
+                                            <strong>{{ \Carbon\Carbon::parse($month.'-01')->format('F Y') }}</strong>
+                                            <small>{{ $monthBillings->count() }} bill{{ $monthBillings->count() === 1 ? '' : 's' }}</small>
+                                        </span>
+                                        <span class="tenant-billing-month-total">₱{{ number_format($monthTotal, 2) }}</span>
+                                    </summary>
+                                    <div class="tenant-billing-month-content">
+                                        @foreach ($monthBillings as $billing)
+                                            @php
+                                                $billingTotal = (float) $billing->rent_amount
+                                                    + (float) $billing->water_bill
+                                                    + (float) $billing->electricity_bill
+                                                    + (float) $billing->others;
+                                                $billingBalance = max(0, $billingTotal - (float) $billing->amount_paid);
+                                            @endphp
+                                            <section class="tenant-billing-month-statement">
+                                                <div class="tenant-bill-overview">
+                                                    <div>
+                                                        <span class="tenant-bill-label">BILLING #{{ $billing->billing_id }}</span>
+                                                        <strong>Issued {{ \Carbon\Carbon::parse($billing->billing_date)->format('M j, Y') }}</strong>
+                                                    </div>
+                                                    <div class="tenant-bill-total">
+                                                        <span class="tenant-bill-label">TOTAL CHARGES</span>
+                                                        <strong>₱{{ number_format($billingTotal, 2) }}</strong>
+                                                    </div>
+                                                    <span class="billing-status billing-status-{{ Str::slug($billing->status) }}">{{ ucfirst($billing->status) }}</span>
+                                                </div>
+                                                <div class="tenant-bill-breakdown" aria-label="Bill charge breakdown">
+                                                    <div><span>Rent</span><strong>₱{{ number_format($billing->rent_amount, 2) }}</strong></div>
+                                                    <div><span>Water</span><strong>₱{{ number_format($billing->water_bill, 2) }}</strong></div>
+                                                    <div><span>Electricity</span><strong>₱{{ number_format($billing->electricity_bill, 2) }}</strong></div>
+                                                    <div><span>Other charges</span><strong>₱{{ number_format($billing->others, 2) }}</strong></div>
+                                                </div>
+                                                <div class="tenant-bill-settlement">
+                                                    <div><span>Paid to date</span><strong>₱{{ number_format($billing->amount_paid, 2) }}</strong></div>
+                                                    <div><span>Balance due</span><strong>₱{{ number_format($billingBalance, 2) }}</strong></div>
+                                                </div>
+                                            </section>
+                                        @endforeach
+                                    </div>
+                                </details>
+                            @endforeach
                         </div>
                         @if ($openBillings->isNotEmpty())
                             <button class="tenant-billing-pay-button" type="button" data-bs-toggle="modal"

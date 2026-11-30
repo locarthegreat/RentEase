@@ -216,6 +216,13 @@ test('shows the tenant balance, next bill, home details, and latest payment', fu
         ->assertSee('Oct 10, 2026')
         ->assertSee('Partial payment received through cash.')
         ->assertSee('₱1,000.00')
+        ->assertSee('Billing history')
+        ->assertSee('September 2026')
+        ->assertSee('October 2026')
+        ->assertSee('November 2026')
+        ->assertSee('BILLING #1')
+        ->assertSee('BILLING #2')
+        ->assertSee('BILLING #3')
         ->assertSee('OPEN MAINTENANCE REQUESTS')
         ->assertSee('1 pending');
 

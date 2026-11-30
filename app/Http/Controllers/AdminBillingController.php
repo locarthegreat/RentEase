@@ -6,6 +6,7 @@ use App\Mail\AdvancePaymentMail;
 use App\Mail\BillingCreatedMail;
 use App\Mail\OverdueBillingReminderMail;
 use App\Services\PaymentReceiptService;
+use App\Support\BillingCycleCalculator;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,66 +26,87 @@ class AdminBillingController extends Controller
 
         $validated = $request->validate([
             'tenant_id' => ['required', 'integer', 'exists:tenants,tenant_id'],
-            'billing_date' => ['required', 'date'],
+            'billing_date' => ['required', 'date_format:Y-m-d'],
             'water_bill' => ['nullable', 'numeric', 'min:0'],
             'electricity_bill' => ['nullable', 'numeric', 'min:0'],
             'others' => ['nullable', 'numeric', 'min:0'],
             'others_description' => ['nullable', 'string', 'max:1000'],
         ]);
-        $tenant = DB::table('tenants')
-            ->join('rooms', 'rooms.room_id', '=', 'tenants.room_id')
-            ->select('tenants.tenant_id', 'tenants.tenant_name', 'tenants.tenant_email', 'tenants.room_id', 'tenants.move_in_date', 'tenants.status', 'rooms.room_number', 'rooms.rent_price')
-            ->where('tenants.tenant_id', $validated['tenant_id'])
-            ->first();
-        $billingDate = Carbon::parse($validated['billing_date']);
-
-        if (! $tenant || $tenant->status !== 'Active') {
-            return back()->withInput()->withErrors(['tenant_id' => 'Select an active tenant.']);
-        }
-
-        $duplicateExists = DB::table('billings')
-            ->where('tenant_id', $tenant->tenant_id)
-            ->whereYear('billing_date', $billingDate->year)
-            ->whereMonth('billing_date', $billingDate->month)
-            ->exists();
-        if ($duplicateExists) {
-            return back()->withInput()->withErrors(['billing_date' => 'A billing already exists for this tenant this month.']);
-        }
-
-        $billing = [
-            'billing_date' => $billingDate->toDateString(),
-            'rent_amount' => (float) $tenant->rent_price,
-            'water_bill' => (float) ($validated['water_bill'] ?? 0),
-            'electricity_bill' => (float) ($validated['electricity_bill'] ?? 0),
-            'others' => (float) ($validated['others'] ?? 0),
-            'others_description' => $validated['others_description'] ?? null,
-        ];
-
         try {
-            $createdBilling = DB::transaction(function () use ($request, $tenant, $billing): object {
+            $billingBatch = DB::transaction(function () use ($request, $validated): array {
+                $tenant = DB::table('tenants')
+                    ->join('rooms', 'rooms.room_id', '=', 'tenants.room_id')
+                    ->select('tenants.tenant_id', 'tenants.tenant_name', 'tenants.tenant_email', 'tenants.room_id', 'tenants.move_in_date', 'tenants.status', 'rooms.room_number', 'rooms.rent_price')
+                    ->where('tenants.tenant_id', $validated['tenant_id'])
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $tenant || strcasecmp((string) $tenant->status, 'active') !== 0) {
+                    throw ValidationException::withMessages(['tenant_id' => 'Select an active tenant.']);
+                }
+
+                if (! $tenant->move_in_date) {
+                    throw ValidationException::withMessages(['tenant_id' => 'A move-in date is required to calculate billing months.']);
+                }
+
+                $existingBillingDates = DB::table('billings')
+                    ->where('tenant_id', $tenant->tenant_id)
+                    ->pluck('billing_date');
+                $billingDates = BillingCycleCalculator::missingDates(
+                    $tenant->move_in_date,
+                    now(),
+                    $existingBillingDates,
+                );
+
+                if ($billingDates === []) {
+                    throw ValidationException::withMessages(['billing_date' => 'There are no unbilled monthly periods due for this tenant.']);
+                }
+
+                if (! in_array($validated['billing_date'], $billingDates, true)) {
+                    throw ValidationException::withMessages(['billing_date' => 'That billing month is no longer due. Refresh the dashboard and select an available month.']);
+                }
+
+                $billingDates = [$validated['billing_date']];
+
                 if (DB::connection()->getDriverName() === 'mysql') {
                     DB::statement('SET @current_user_id = ?', [$request->user()->getKey()]);
                 }
 
                 try {
-                    $billingId = DB::table('billings')->insertGetId([
-                        'tenant_id' => $tenant->tenant_id,
-                        'room_id' => $tenant->room_id,
-                        ...$billing,
-                        'amount_paid' => 0,
-                        'status' => 'unpaid',
-                    ]);
-
-                    $billingTotal = (float) $billing['rent_amount']
-                        + (float) $billing['water_bill']
-                        + (float) $billing['electricity_bill']
-                        + (float) $billing['others'];
-                    $advanceApplied = $this->applyAdvanceCredit(
-                        $tenant->tenant_id,
-                        $billingId,
-                        $billingTotal,
-                        $billing['billing_date'],
-                    );
+                    $createdBillings = [];
+                    foreach ($billingDates as $billingDate) {
+                        $billing = [
+                            'billing_date' => $billingDate,
+                            'rent_amount' => (float) $tenant->rent_price,
+                            'water_bill' => (float) ($validated['water_bill'] ?? 0),
+                            'electricity_bill' => (float) ($validated['electricity_bill'] ?? 0),
+                            'others' => (float) ($validated['others'] ?? 0),
+                            'others_description' => $validated['others_description'] ?? null,
+                        ];
+                        $billingTotal = (float) $billing['rent_amount']
+                            + (float) $billing['water_bill']
+                            + (float) $billing['electricity_bill']
+                            + (float) $billing['others'];
+                        $billingId = DB::table('billings')->insertGetId([
+                            'tenant_id' => $tenant->tenant_id,
+                            'room_id' => $tenant->room_id,
+                            ...$billing,
+                            'amount_paid' => 0,
+                            'status' => $this->billingStatus(0, $billingTotal, $billingDate),
+                        ]);
+                        $advanceApplied = $this->applyAdvanceCredit(
+                            $tenant->tenant_id,
+                            $billingId,
+                            $billingTotal,
+                            $billingDate,
+                        );
+                        $createdBillings[] = [
+                            ...$billing,
+                            'billing_id' => (int) $billingId,
+                            'advance_applied' => $advanceApplied,
+                            'balance_due' => round(max(0, $billingTotal - $advanceApplied), 2),
+                        ];
+                    }
 
                     try {
                         $pendingMail = Mail::to($tenant->tenant_email);
@@ -94,56 +116,70 @@ class AdminBillingController extends Controller
                             $pendingMail->bcc($billingAuditAddress);
                         }
 
-                        $sentMessage = $pendingMail->send(new BillingCreatedMail($tenant, $billing));
-                        Log::info('Billing email sent.', [
+                        $sentMessage = $pendingMail->send(new BillingCreatedMail($tenant, $createdBillings));
+                        Log::info('Billing summary email sent.', [
                             'tenant_id' => $tenant->tenant_id,
-                            'billing_id' => $billingId,
-                            'billing_date' => $billing['billing_date'],
+                            'billing_ids' => array_column($createdBillings, 'billing_id'),
+                            'billing_dates' => array_column($createdBillings, 'billing_date'),
                             'mailer' => config('mail.default'),
                             'audit_copy_sent' => (bool) $billingAuditAddress,
-                            'advance_applied' => $advanceApplied,
+                            'advance_applied' => array_sum(array_column($createdBillings, 'advance_applied')),
                             'message_id' => $sentMessage?->getMessageId(),
                         ]);
                     } catch (Throwable $exception) {
-                        Log::error('Billing email could not be sent.', [
+                        Log::error('Billing summary email could not be sent.', [
                             'tenant_id' => $tenant->tenant_id,
-                            'billing_id' => $billingId,
+                            'billing_ids' => array_column($createdBillings, 'billing_id'),
                             'exception' => $exception,
                         ]);
 
                         throw $exception;
                     }
+
+                    return ['billings' => $createdBillings];
                 } finally {
                     if (DB::connection()->getDriverName() === 'mysql') {
                         DB::statement('SET @current_user_id = NULL');
                     }
                 }
-
-                return (object) ['billing_id' => $billingId, 'advance_applied' => $advanceApplied];
             });
+        } catch (ValidationException $exception) {
+            return back()->withInput()->withErrors($exception->errors());
         } catch (Throwable $exception) {
             Log::error('Billing could not be created.', [
-                'tenant_id' => $tenant->tenant_id,
+                'tenant_id' => $validated['tenant_id'],
                 'exception' => $exception,
             ]);
 
             return back()->withInput()->withErrors(['tenant_id' => $this->billingMailErrorMessage($exception)]);
         }
 
-        $receiptSent = $createdBilling->advance_applied > 0
-            ? $this->paymentReceiptService->send($createdBilling->billing_id, $createdBilling->advance_applied)
-            : true;
+        $advanceAppliedTotal = array_sum(array_column($billingBatch['billings'], 'advance_applied'));
+        $receiptSent = true;
+        foreach ($billingBatch['billings'] as $billing) {
+            if ($billing['advance_applied'] > 0) {
+                $receiptSent = $this->paymentReceiptService->send(
+                    $billing['billing_id'],
+                    $billing['advance_applied'],
+                ) && $receiptSent;
+            }
+        }
 
-        return redirect()->route('admin.dashboard')->withFragment('billings')->with(
-            $createdBilling->advance_applied > 0
-                ? ($receiptSent ? 'success' : 'warning')
-                : 'success',
-            $createdBilling->advance_applied > 0
-                ? ($receiptSent
-                    ? 'Billing created, advance payment applied, and both emails sent successfully.'
-                    : 'Billing created and advance payment applied, but the advance payment receipt could not be emailed.')
-                : 'Billing created and email sent successfully.',
-        );
+        $billingIds = implode(', ', array_map(
+            fn (array $billing): string => '#'.$billing['billing_id'],
+            $billingBatch['billings'],
+        ));
+        $billingCount = count($billingBatch['billings']);
+        $billingLabel = $billingCount === 1 ? 'billing' : 'billings';
+        $createdMessage = $billingCount.' '.$billingLabel.' ('.$billingIds.') created and summary email sent';
+        $flashStatus = $advanceAppliedTotal > 0 && ! $receiptSent ? 'warning' : 'success';
+        $flashMessage = $flashStatus === 'success'
+            ? 'Billing Created Successfully'
+            : $createdMessage.'; advance credit applied, but one or more payment receipts could not be emailed.';
+
+        return redirect()->route('admin.dashboard')
+            ->withFragment('billings')
+            ->with($flashStatus, $flashMessage);
     }
 
     public function update(Request $request, int $billingId): RedirectResponse
@@ -164,7 +200,7 @@ class AdminBillingController extends Controller
             try {
                 DB::table('billings')->where('billing_id', $billingId)->update([
                     ...$validated,
-                    'status' => $this->billingStatus($billing->amount_paid, $total, $validated['billing_date']),
+                    'status' => $this->billingStatus($billing->amount_paid, $total, $billing->billing_date),
                 ]);
             } finally {
                 DB::statement('SET @current_user_id = NULL');
@@ -476,7 +512,6 @@ class AdminBillingController extends Controller
     private function validateBilling(Request $request, float $rentAmount): array
     {
         $validated = $request->validate([
-            'billing_date' => ['required', 'date'],
             'water_bill' => ['required', 'numeric', 'min:0'],
             'electricity_bill' => ['required', 'numeric', 'min:0'],
             'others' => ['required', 'numeric', 'min:0'],

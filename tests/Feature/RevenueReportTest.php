@@ -54,6 +54,28 @@ function createRevenueReportSchema(): void
         $table->string('payment_method')->nullable();
         $table->string('status')->nullable();
     });
+    Schema::create('transaction_log', function (Blueprint $table): void {
+        $table->increments('t_id');
+        $table->unsignedInteger('tenant_id')->nullable();
+        $table->unsignedInteger('billing_id')->nullable();
+        $table->decimal('amount', 10, 2)->nullable();
+        $table->dateTime('transaction_date')->nullable();
+        $table->text('message')->nullable();
+    });
+    Schema::create('maintenance', function (Blueprint $table): void {
+        $table->increments('maintenance_id');
+        $table->unsignedInteger('complaint_id')->nullable();
+        $table->string('priority');
+        $table->string('maintenance_status');
+        $table->string('assigned_to')->nullable();
+        $table->dateTime('scheduled_at')->nullable();
+        $table->dateTime('started_at')->nullable();
+        $table->dateTime('completed_at')->nullable();
+        $table->decimal('estimated_cost', 10, 2)->default(0);
+        $table->decimal('actual_cost', 10, 2)->default(0);
+        $table->text('admin_notes')->nullable();
+        $table->timestamps();
+    });
     Schema::create('audit_log', function (Blueprint $table): void {
         $table->increments('audit_id');
         $table->string('table_affected');
@@ -112,6 +134,36 @@ test('previews billings and operating activity for the selected month', function
         ['tenant_id' => 2, 'room_id' => 101, 'subject' => 'Broken lock', 'description' => 'The door lock was repaired.', 'status' => 'resolved', 'sent_at' => '2026-09-28 10:00:00', 'fixed_at' => '2026-10-10 10:00:00'],
         ['tenant_id' => 1, 'room_id' => 101, 'subject' => 'Noise', 'description' => 'Noise complaint.', 'status' => 'pending', 'sent_at' => '2026-11-01 10:00:00', 'fixed_at' => null],
     ]);
+    DB::table('transaction_log')->insert([
+        ['tenant_id' => 1, 'billing_id' => 1, 'amount' => 600, 'transaction_date' => '2026-10-04 10:00:00', 'message' => 'Partial payment received through cash.'],
+        ['tenant_id' => 1, 'billing_id' => 1, 'amount' => 300, 'transaction_date' => '2026-10-14 10:00:00', 'message' => 'Partial payment received through cash.'],
+        ['tenant_id' => 1, 'billing_id' => 3, 'amount' => 200, 'transaction_date' => '2026-10-02 10:00:00', 'message' => 'Full payment received through cash.'],
+        ['tenant_id' => 1, 'billing_id' => 1, 'amount' => 100, 'transaction_date' => '2026-11-01 10:00:00', 'message' => 'Partial payment received through cash.'],
+    ]);
+    DB::table('maintenance')->insert([
+        [
+            'complaint_id' => 1,
+            'priority' => 'high',
+            'maintenance_status' => 'completed',
+            'estimated_cost' => 350,
+            'actual_cost' => 250,
+            'admin_notes' => 'Repaired leaking tap.',
+            'completed_at' => '2026-10-15 12:00:00',
+            'created_at' => '2026-10-05 10:00:00',
+            'updated_at' => '2026-10-15 12:00:00',
+        ],
+        [
+            'complaint_id' => null,
+            'priority' => 'medium',
+            'maintenance_status' => 'completed',
+            'estimated_cost' => 100,
+            'actual_cost' => 80,
+            'admin_notes' => 'Hallway light replacement.',
+            'completed_at' => '2026-09-15 12:00:00',
+            'created_at' => '2026-09-05 10:00:00',
+            'updated_at' => '2026-09-15 12:00:00',
+        ],
+    ]);
 
     $response = $this->actingAs($admin)->getJson(route('admin.revenue-report.preview', ['month' => '2026-10']));
 
@@ -124,6 +176,14 @@ test('previews billings and operating activity for the selected month', function
         ->assertJsonPath('payments_received_details.1.amount_paid', '1,000.00')
         ->assertJsonPath('billed_total', '2,375.00')
         ->assertJsonPath('paid_total', '900.00')
+        ->assertJsonPath('total_revenue', '1,100.00')
+        ->assertJsonCount(3, 'revenue_transactions')
+        ->assertJsonPath('revenue_transactions.0.amount', '200.00')
+        ->assertJsonPath('maintenance_total', '250.00')
+        ->assertJsonPath('maintenance_count', 1)
+        ->assertJsonPath('maintenance_details.0.description', 'Leaking tap')
+        ->assertJsonPath('maintenance_details.0.actual_cost', '250.00')
+        ->assertJsonPath('net_revenue', '850.00')
         ->assertJsonPath('outstanding_total', '1,475.00')
         ->assertJsonPath('charge_totals.rent', '2,200.00')
         ->assertJsonPath('charge_totals.water', '50.00')

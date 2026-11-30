@@ -15,17 +15,26 @@ class BillingCreatedMail extends Mailable
     use Queueable, SerializesModels;
 
     /**
-     * @param  array{billing_date: string, rent_amount: float, water_bill: float, electricity_bill: float, others: float, others_description: ?string}  $billing
+     * @param  list<array{billing_id: int, billing_date: string, rent_amount: float, water_bill: float, electricity_bill: float, others: float, others_description: ?string, advance_applied: float, balance_due: float}>  $billings
      */
-    public function __construct(public object $tenant, public array $billing) {}
+    public array $billing;
+
+    public function __construct(public object $tenant, public array $billings)
+    {
+        $this->billing = $billings[0];
+    }
 
     /**
      * Get the message envelope.
      */
     public function envelope(): Envelope
     {
+        $billingCount = count($this->billings);
+
         return new Envelope(
-            subject: 'Your RentEase billing for '.Carbon::parse($this->billing['billing_date'])->format('F Y'),
+            subject: $billingCount === 1
+                ? 'Your RentEase billing for '.Carbon::parse($this->billings[0]['billing_date'])->format('F Y')
+                : 'Your RentEase billing statements for '.$billingCount.' cycles',
         );
     }
 
@@ -35,7 +44,7 @@ class BillingCreatedMail extends Mailable
     public function content(): Content
     {
         return new Content(
-            view: 'mail.billings.created',
+            view: 'mail.billings.created-summary',
         );
     }
 

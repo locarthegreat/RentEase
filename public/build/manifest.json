@@ -36,7 +36,7 @@
     "src": "node_modules/bootstrap-icons/font/fonts/bootstrap-icons.woff2"
   },
   "resources/css/admin.css": {
-    "file": "assets/admin-hg7Wz2ph.css",
+    "file": "assets/admin-B5UHmkhF.css",
     "name": "admin",
     "names": [
       "admin.css"
@@ -75,7 +75,7 @@
     ]
   },
   "resources/css/dashboard.css": {
-    "file": "assets/dashboard-C-3uqQKa.css",
+    "file": "assets/dashboard-B3hW5Y4W.css",
     "name": "dashboard",
     "names": [
       "dashboard.css"
@@ -144,7 +144,7 @@
     ]
   },
   "resources/js/dashboard.js": {
-    "file": "assets/dashboard-DfsYx31p.js",
+    "file": "assets/dashboard-CX6qJSWQ.js",
     "name": "dashboard",
     "src": "resources/js/dashboard.js",
     "isEntry": true,

@@ -3,6 +3,7 @@
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <form id="revenueReportForm" method="GET" action="{{ route('admin.revenue-report.download') }}"
+                data-preview-url="{{ route('admin.revenue-report.preview') }}"
                 data-skip-loading>
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="revenueReportModalLabel">Generate revenue report</h2><button
@@ -14,7 +15,11 @@
                     <div class="report-preview" data-report-preview hidden><span class="dashboard-kicker">REPORT
                             PREVIEW</span>
                         <h3 data-report-month>—</h3>
-                        <div class="report-preview-grid"><span>Billings issued<strong
+                        <div class="report-preview-grid"><span>Total revenue collected<strong>₱<b
+                                        data-report-total-revenue>0.00</b></strong></span><span>Maintenance costs<strong>₱<b
+                                        data-report-maintenance-total>0.00</b></strong></span><span>Net revenue<strong>₱<b
+                                        data-report-net-revenue>0.00</b></strong></span><span>Completed maintenance jobs<strong
+                                    data-report-maintenance-count>0</strong></span><span>Billings issued<strong
                                     data-report-count>0</strong></span><span>Bills with payment this month<strong
                                     data-report-payments-received-count>0</strong></span><span>Paid to date on those bills<strong>₱<b
                                         data-report-payments-received-total>0.00</b></strong></span><span>Total billed<strong>₱<b
@@ -29,6 +34,34 @@
                         <p class="report-preview-message" data-report-status-summary></p>
                         <p class="report-preview-message" data-report-charge-breakdown></p>
                         <div class="report-tenant-preview">
+                            <h4>Revenue transactions recorded this month</h4>
+                            <div class="table-responsive">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Tenant / room</th>
+                                            <th>Transaction</th>
+                                            <th>Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody data-report-revenue-transactions></tbody>
+                                </table>
+                            </div>
+                            <h4>Completed maintenance this month</h4>
+                            <div class="table-responsive">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Completed</th>
+                                            <th>Work</th>
+                                            <th>Tenant / room</th>
+                                            <th>Actual cost</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody data-report-maintenance></tbody>
+                                </table>
+                            </div>
                             <h4>Bills with a payment recorded this month</h4>
                             <div class="table-responsive">
                                 <table>

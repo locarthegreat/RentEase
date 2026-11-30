@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Inquiry;
 use App\Services\PayMongoPaymentStatusService;
+use App\Support\BillingCycleCalculator;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class AdminDashboardController extends Controller
@@ -96,6 +98,46 @@ class AdminDashboardController extends Controller
             ->orderByDesc('complaints.sent_at')
             ->get();
         $newComplaintCount = $complaints->where('status', 'pending')->count();
+        $maintenance = Schema::hasTable('maintenance')
+            ? DB::table('maintenance')
+                ->leftJoin('complaints', 'complaints.complaint_id', '=', 'maintenance.complaint_id')
+                ->leftJoin('tenants', 'tenants.tenant_id', '=', 'complaints.tenant_id')
+                ->leftJoin('rooms', 'rooms.room_id', '=', 'complaints.room_id')
+                ->select(
+                    'maintenance.maintenance_id',
+                    'maintenance.complaint_id',
+                    'complaints.subject',
+                    'complaints.description',
+                    'complaints.status as complaint_status',
+                    'complaints.sent_at',
+                    'tenants.tenant_name',
+                    'rooms.room_number',
+                    'maintenance.priority as maintenance_priority',
+                    'maintenance.maintenance_status',
+                    'maintenance.assigned_to',
+                    'maintenance.scheduled_at',
+                    'maintenance.started_at',
+                    'maintenance.completed_at',
+                    'maintenance.estimated_cost',
+                    'maintenance.actual_cost',
+                    'maintenance.admin_notes',
+                    'maintenance.created_at',
+                    'maintenance.updated_at',
+                )
+                ->orderByDesc('maintenance.updated_at')
+                ->orderByDesc('maintenance.maintenance_id')
+                ->get()
+            : collect();
+        $maintenanceByComplaint = $maintenance
+            ->whereNotNull('complaint_id')
+            ->keyBy('complaint_id');
+        $unassignedComplaints = $complaints
+            ->filter(fn (object $complaint): bool => ! $maintenanceByComplaint->has($complaint->complaint_id)
+                && strtolower((string) $complaint->status) !== 'rejected')
+            ->values();
+        $openMaintenanceCount = $maintenance
+            ->whereIn('maintenance_status', ['pending', 'scheduled', 'in progress'])
+            ->count();
         $inquiryFilters = $request->validate([
             'inquiry_search' => ['nullable', 'string', 'max:100'],
             'inquiry_status' => ['nullable', 'in:new,contacted'],
@@ -161,42 +203,104 @@ class AdminDashboardController extends Controller
                 - (float) $billing->amount_paid,
         ));
         $today = now();
-        $dashboardRange = $request->query('dashboard_range', 'this_month');
-        $allowedDashboardRanges = ['this_month', 'last_month', 'last_6_months', 'this_year', 'last_12_months'];
-        if (! in_array($dashboardRange, $allowedDashboardRanges, true)) {
-            $dashboardRange = 'this_month';
+        $rawDashboardMonth = $request->query('dashboard_month');
+        if (is_string($rawDashboardMonth) && preg_match('/^(\d{4})-(\d{2})$/', $rawDashboardMonth, $matches) === 1) {
+            $selectedDashboardYear = (int) $matches[1];
+            $selectedDashboardMonthValue = (string) (int) $matches[2];
+        } else {
+            $validatedPeriod = $request->validate([
+                'dashboard_month' => ['nullable', 'regex:/^(all|0?[1-9]|1[0-2])$/'],
+                'dashboard_year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
+            ]);
+            $selectedDashboardYear = (int) ($validatedPeriod['dashboard_year'] ?? $today->year);
+            $monthInput = $validatedPeriod['dashboard_month'] ?? (string) $today->month;
+            $selectedDashboardMonthValue = $monthInput === 'all' ? 'all' : (string) (int) $monthInput;
         }
-        [$periodStart, $periodEnd, $previousPeriodStart, $previousPeriodEnd, $dashboardRangeLabel] = match ($dashboardRange) {
-            'last_month' => [$today->copy()->subMonth()->startOfMonth(), $today->copy()->startOfMonth(), $today->copy()->subMonths(2)->startOfMonth(), $today->copy()->subMonth()->startOfMonth(), 'Last Month'],
-            'last_6_months' => [$today->copy()->subMonths(5)->startOfMonth(), $today->copy()->addMonth()->startOfMonth(), $today->copy()->subMonths(11)->startOfMonth(), $today->copy()->subMonths(5)->startOfMonth(), 'Last 6 Months'],
-            'this_year' => [$today->copy()->startOfYear(), $today->copy()->addYear()->startOfYear(), $today->copy()->subYear()->startOfYear(), $today->copy()->startOfYear(), 'This Year'],
-            'last_12_months' => [$today->copy()->subMonths(11)->startOfMonth(), $today->copy()->addMonth()->startOfMonth(), $today->copy()->subMonths(23)->startOfMonth(), $today->copy()->subMonths(11)->startOfMonth(), 'Last 12 Months'],
-            default => [$today->copy()->startOfMonth(), $today->copy()->addMonth()->startOfMonth(), $today->copy()->subMonth()->startOfMonth(), $today->copy()->startOfMonth(), 'This Month'],
-        };
+
+        if ($selectedDashboardYear < 2000 || $selectedDashboardYear > 2100) {
+            $selectedDashboardYear = (int) $today->year;
+        }
+        if ($selectedDashboardMonthValue !== 'all' && ((int) $selectedDashboardMonthValue < 1 || (int) $selectedDashboardMonthValue > 12)) {
+            $selectedDashboardMonthValue = (string) $today->month;
+        }
+
+        if ($selectedDashboardMonthValue === 'all') {
+            $periodStart = Carbon::create($selectedDashboardYear, 1, 1)->startOfYear();
+            $periodEnd = $periodStart->copy()->addYear();
+            $previousPeriodStart = $periodStart->copy()->subYear();
+            $previousPeriodEnd = $periodStart->copy();
+            $dashboardRangeLabel = (string) $selectedDashboardYear;
+            $dashboardRange = 'all';
+        } else {
+            $selectedDashboardMonth = Carbon::create($selectedDashboardYear, (int) $selectedDashboardMonthValue, 1)->startOfMonth();
+            $periodStart = $selectedDashboardMonth->copy();
+            $periodEnd = $selectedDashboardMonth->copy()->addMonth();
+            $previousPeriodStart = $selectedDashboardMonth->copy()->subMonth();
+            $previousPeriodEnd = $selectedDashboardMonth->copy();
+            $dashboardRangeLabel = $selectedDashboardMonth->format('F Y');
+            $dashboardRange = $selectedDashboardMonth->format('Y-m');
+        }
+
         $inPeriod = fn (?string $date, Carbon $start, Carbon $end): bool => $date !== null && Carbon::parse($date)->betweenIncluded($start, $end->copy()->subSecond());
         $periodBillings = $billings->filter(fn (object $billing): bool => $inPeriod($billing->billing_date, $periodStart, $periodEnd));
         $periodExpectedRevenue = (float) $periodBillings->sum(fn (object $billing): float => (float) $billing->rent_amount + (float) $billing->water_bill + (float) $billing->electricity_bill + (float) $billing->others);
-        $periodCollectedRevenue = (float) $revenueBillings->filter(fn (object $billing): bool => $inPeriod($billing->last_pay_date, $periodStart, $periodEnd))->sum('amount_paid');
-        $previousPeriodRevenue = (float) $revenueBillings->filter(fn (object $billing): bool => $inPeriod($billing->last_pay_date, $previousPeriodStart, $previousPeriodEnd))->sum('amount_paid');
+        $periodCollectedRevenue = (float) $transactionLogs
+            ->filter(fn (object $transaction): bool => $inPeriod($transaction->transaction_date, $periodStart, $periodEnd))
+            ->sum('amount');
+        $completedMaintenance = $maintenance
+            ->filter(fn (object $item): bool => strtolower((string) $item->maintenance_status) === 'completed')
+            ->map(function (object $item): object {
+                $item->effective_completed_at = $item->completed_at ?: ($item->updated_at ?: $item->created_at);
+
+                return $item;
+            })
+            ->values();
+        $periodMaintenanceRecords = $completedMaintenance
+            ->filter(fn (object $item): bool => $inPeriod($item->effective_completed_at, $periodStart, $periodEnd))
+            ->values();
+        $periodMaintenanceTotal = (float) $periodMaintenanceRecords->sum('actual_cost');
+        $periodMaintenanceCount = $periodMaintenanceRecords->count();
+        $totalCompletedMaintenanceCost = (float) $completedMaintenance->sum('actual_cost');
+        $totalEstimatedMaintenanceCost = (float) $maintenance
+            ->filter(fn (object $item): bool => strtolower((string) $item->maintenance_status) !== 'cancelled')
+            ->sum('estimated_cost');
+        $netRevenue = $periodCollectedRevenue - $periodMaintenanceTotal;
+        $allTimeNetRevenue = (float) $paidTotal - $totalCompletedMaintenanceCost;
+        $previousPeriodRevenue = (float) $transactionLogs
+            ->filter(fn (object $transaction): bool => $inPeriod($transaction->transaction_date, $previousPeriodStart, $previousPeriodEnd))
+            ->sum('amount');
         $periodRevenueChange = $previousPeriodRevenue > 0 ? (($periodCollectedRevenue - $previousPeriodRevenue) / $previousPeriodRevenue) * 100 : null;
         $periodOutstandingTotal = (float) $periodBillings->sum(fn (object $billing): float => max(0, (float) $billing->rent_amount + (float) $billing->water_bill + (float) $billing->electricity_bill + (float) $billing->others - (float) $billing->amount_paid));
+        $periodOverdueBillings = $periodBillings->where('status', 'overdue');
+        $periodOverdueBillingCount = $periodOverdueBillings->count();
+        $periodOverdueTotal = (float) $periodOverdueBillings->sum(fn (object $billing): float => max(0, (float) $billing->rent_amount + (float) $billing->water_bill + (float) $billing->electricity_bill + (float) $billing->others - (float) $billing->amount_paid));
+        $periodNewTenantCount = $allTenants->filter(fn (object $tenant): bool => $inPeriod($tenant->move_in_date, $periodStart, $periodEnd))->count();
         $overdueTotal = (float) $overdueBillings->sum(fn (object $billing): float => max(0, (float) $billing->rent_amount + (float) $billing->water_bill + (float) $billing->electricity_bill + (float) $billing->others - (float) $billing->amount_paid));
         $collectionRate = $periodExpectedRevenue > 0 ? ($periodCollectedRevenue / $periodExpectedRevenue) * 100 : null;
-        $thisMonthBillings = $revenueBillings->filter(fn (object $billing): bool => Carbon::parse($billing->last_pay_date)->isSameMonth($today));
-        $lastMonthBillings = $revenueBillings->filter(fn (object $billing): bool => Carbon::parse($billing->last_pay_date)->isSameMonth($today->copy()->subMonth()));
-        $thisMonthRevenue = (float) $thisMonthBillings->sum('amount_paid');
-        $lastMonthRevenue = (float) $lastMonthBillings->sum('amount_paid');
+        $thisMonthTransactions = $transactionLogs->filter(fn (object $transaction): bool => $transaction->transaction_date !== null && Carbon::parse($transaction->transaction_date)->isSameMonth($today));
+        $lastMonthTransactions = $transactionLogs->filter(fn (object $transaction): bool => $transaction->transaction_date !== null && Carbon::parse($transaction->transaction_date)->isSameMonth($today->copy()->subMonth()));
+        $thisMonthRevenue = (float) $thisMonthTransactions->sum('amount');
+        $lastMonthRevenue = (float) $lastMonthTransactions->sum('amount');
         $monthlyRevenueChange = $lastMonthRevenue > 0
             ? (($thisMonthRevenue - $lastMonthRevenue) / $lastMonthRevenue) * 100
             : null;
-        $monthlyRevenue = collect(range(5, 0))->map(function (int $monthsAgo) use ($revenueBillings, $allTenants, $today): array {
-            $month = $today->copy()->subMonths($monthsAgo);
+        $trendMonths = $selectedDashboardMonthValue === 'all'
+            ? collect(range(1, 12))->map(fn (int $monthNumber): Carbon => Carbon::create($selectedDashboardYear, $monthNumber, 1))
+            : collect(range(5, 0))->map(fn (int $monthsAgo): Carbon => $selectedDashboardMonth->copy()->subMonths($monthsAgo));
+        $spansMultipleYears = $trendMonths->map(fn (Carbon $month): int => $month->year)->unique()->count() > 1;
+        $monthlyRevenue = $trendMonths->map(function (Carbon $month) use ($transactionLogs, $completedMaintenance, $allTenants, $spansMultipleYears): array {
+            $revenue = (float) $transactionLogs
+                ->filter(fn (object $transaction): bool => $transaction->transaction_date !== null && Carbon::parse($transaction->transaction_date)->isSameMonth($month))
+                ->sum('amount');
+            $maintenanceCost = (float) $completedMaintenance
+                ->filter(fn (object $item): bool => Carbon::parse($item->effective_completed_at)->isSameMonth($month))
+                ->sum('actual_cost');
 
             return [
-                'label' => $month->format('M'),
-                'amount' => (float) $revenueBillings
-                    ->filter(fn (object $billing): bool => Carbon::parse($billing->last_pay_date)->isSameMonth($month))
-                    ->sum('amount_paid'),
+                'label' => $spansMultipleYears ? $month->format("M 'y") : $month->format('M'),
+                'amount' => $revenue,
+                'net_revenue' => $revenue - $maintenanceCost,
+                'maintenance_cost' => $maintenanceCost,
                 'new_tenants' => $allTenants
                     ->filter(fn (object $tenant): bool => Carbon::parse($tenant->move_in_date)->isSameMonth($month))
                     ->count(),
@@ -235,27 +339,29 @@ class AdminDashboardController extends Controller
 
             return $occupancy >= 0.8 && $occupancy < 1;
         });
-        $tenantsNearBillingDate = $tenants
-            ->map(function (object $tenant) use ($today): object {
-                $daysSinceMoveIn = Carbon::parse($tenant->move_in_date)
-                    ->startOfDay()
-                    ->diffInDays($today->copy()->startOfDay(), false);
-                $cycleDay = $daysSinceMoveIn % 30;
-                $daysUntilBilling = $cycleDay === 0 ? 0 : 30 - $cycleDay;
-                $tenant = clone $tenant;
-                $tenant->days_since_move_in = $daysSinceMoveIn;
-                $tenant->days_until_billing = $daysUntilBilling;
-                $tenant->next_billing_date = $today->copy()
-                    ->startOfDay()
-                    ->addDays($daysUntilBilling)
-                    ->toDateString();
-
-                return $tenant;
-            })
-            ->filter(fn (object $tenant): bool => $tenant->days_since_move_in >= 23
-                && $tenant->days_until_billing <= 7)
-            ->sortBy('days_until_billing')
-            ->values();
+        $billingDatesByTenant = $billings
+            ->groupBy('tenant_id')
+            ->map(fn ($tenantBillings): array => $tenantBillings
+                ->pluck('billing_date')
+                ->map(fn (string $billingDate): string => Carbon::parse($billingDate)->toDateString())
+                ->all());
+        $pendingBillingCyclesByTenant = $tenants->mapWithKeys(fn (object $tenant): array => [
+            $tenant->tenant_id => BillingCycleCalculator::missingDates(
+                $tenant->move_in_date,
+                $today,
+                $billingDatesByTenant->get($tenant->tenant_id, []),
+            ),
+        ]);
+        $pendingBillingCyclesInPeriodByTenant = $pendingBillingCyclesByTenant
+            ->map(fn (array $dates): array => collect($dates)
+                ->filter(fn (string $date): bool => $inPeriod($date, $periodStart, $periodEnd))
+                ->values()
+                ->all());
+        $pendingBillingCycleCount = $pendingBillingCyclesInPeriodByTenant
+            ->sum(fn (array $dates): int => count($dates));
+        $tenantsNeedingBillingCount = $pendingBillingCyclesInPeriodByTenant
+            ->filter(fn (array $dates): bool => $dates !== [])
+            ->count();
         $totalBedCount = (int) $rooms->sum('maximum_tenants');
         $occupiedBedCount = (int) $rooms->sum('tenants_count');
         $vacantBedCount = max(0, $totalBedCount - $occupiedBedCount);
@@ -264,22 +370,45 @@ class AdminDashboardController extends Controller
             ->groupBy(fn (object $billing): string => Carbon::parse($billing->last_pay_date)->format('Y'))
             ->map(fn ($yearBillings): float => (float) $yearBillings->sum('amount_paid'))
             ->sortKeysDesc();
-        $currentYear = (int) now()->format('Y');
-        $earliestBillingYear = DB::table('billings')
-            ->whereNotNull('last_pay_date')
-            ->where('amount_paid', '>', 0)
-            ->selectRaw('MIN(YEAR(last_pay_date)) as year')
-            ->value('year');
-        $firstRevenueYear = min($currentYear - 5, $earliestBillingYear ? (int) $earliestBillingYear : $currentYear);
-        $revenueYears = collect(range($currentYear, $firstRevenueYear))->map(fn (int $year): string => (string) $year);
-        $selectedRevenueYear = (string) $request->query('revenue_year', $revenueYears->first());
+        $currentYear = (int) $today->format('Y');
+        $earliestDataYear = collect()
+            ->merge($billings->pluck('billing_date'))
+            ->merge($billings->pluck('last_pay_date'))
+            ->merge($completedMaintenance->pluck('effective_completed_at'))
+            ->merge($allTenants->pluck('move_in_date'))
+            ->filter()
+            ->map(fn (string $date): int => (int) Carbon::parse($date)->format('Y'))
+            ->min();
+        $firstDashboardYear = min($currentYear - 5, $earliestDataYear ?: $currentYear, $selectedDashboardYear);
+        $maxDashboardYear = max($currentYear, $selectedDashboardYear);
+        $dashboardYears = collect(range($maxDashboardYear, $firstDashboardYear))->values();
+        $revenueYears = $dashboardYears->map(fn (int $year): string => (string) $year);
+        $selectedRevenueYear = (string) $request->query('revenue_year', (string) $selectedDashboardYear);
         if (! $revenueYears->contains($selectedRevenueYear)) {
-            $selectedRevenueYear = (string) ($revenueYears->first() ?? now()->format('Y'));
+            $selectedRevenueYear = (string) ($revenueYears->first() ?? $currentYear);
         }
+        $revenueMonthInput = $request->query('revenue_month');
+        $selectedRevenueMonthValue = is_string($revenueMonthInput) && preg_match('/^(0?[1-9]|1[0-2])$/', $revenueMonthInput) === 1
+            ? (string) (int) $revenueMonthInput
+            : ($selectedDashboardMonthValue === 'all' ? (string) $today->month : $selectedDashboardMonthValue);
+        $revenuePeriodStart = Carbon::create((int) $selectedRevenueYear, (int) $selectedRevenueMonthValue, 1)->startOfMonth();
+        $revenuePeriodEnd = $revenuePeriodStart->copy()->addMonth();
+        $revenuePeriodLabel = $revenuePeriodStart->format('F Y');
+        $revenuePeriodCollected = (float) $transactionLogs
+            ->filter(fn (object $transaction): bool => $inPeriod($transaction->transaction_date, $revenuePeriodStart, $revenuePeriodEnd))
+            ->sum('amount');
+        $revenuePeriodMaintenanceRecords = $completedMaintenance
+            ->filter(fn (object $item): bool => $inPeriod($item->effective_completed_at, $revenuePeriodStart, $revenuePeriodEnd));
+        $revenuePeriodMaintenanceTotal = (float) $revenuePeriodMaintenanceRecords->sum('actual_cost');
+        $revenuePeriodNet = $revenuePeriodCollected - $revenuePeriodMaintenanceTotal;
         $selectedYearBillings = $revenueBillings
             ->filter(fn (object $billing): bool => Carbon::parse($billing->last_pay_date)->format('Y') === $selectedRevenueYear)
             ->sortByDesc('last_pay_date')
             ->values();
+        $selectedYearMaintenanceTotal = (float) $completedMaintenance
+            ->filter(fn (object $item): bool => Carbon::parse($item->effective_completed_at)->format('Y') === $selectedRevenueYear)
+            ->sum('actual_cost');
+        $selectedYearNetRevenue = (float) $selectedYearBillings->sum('amount_paid') - $selectedYearMaintenanceTotal;
         $selectedYearMonthlyRevenue = collect(range(1, 12))->map(function (int $monthNumber) use ($selectedYearBillings, $selectedRevenueYear): array {
             $month = Carbon::create((int) $selectedRevenueYear, $monthNumber, 1);
 
@@ -310,6 +439,10 @@ class AdminDashboardController extends Controller
             'advancePaymentTotal' => $advancePaymentTotal,
             'complaints' => $complaints,
             'newComplaintCount' => $newComplaintCount,
+            'maintenance' => $maintenance,
+            'maintenanceByComplaint' => $maintenanceByComplaint,
+            'unassignedComplaints' => $unassignedComplaints,
+            'openMaintenanceCount' => $openMaintenanceCount,
             'inquiries' => $inquiries,
             'inquiryFilters' => $inquiryFilters,
             'newInquiryCount' => $newInquiryCount,
@@ -319,14 +452,10 @@ class AdminDashboardController extends Controller
             'availableRoomCount' => $rooms->where('availability_status', '!=', 'FULL')->count(),
             'pendingBillingCount' => $billings->whereIn('status', ['unpaid', 'partial', 'overdue'])->count(),
             'overdueBillingCount' => $overdueBillings->count(),
-            'billingMonthsByTenant' => $billings
-                ->groupBy('tenant_id')
-                ->map(fn ($tenantBillings): array => $tenantBillings
-                    ->map(fn (object $billing): string => Carbon::parse($billing->billing_date)->format('Y-m'))
-                    ->unique()
-                    ->values()
-                    ->all()),
-            'tenantsNearBillingDate' => $tenantsNearBillingDate,
+            'pendingBillingCyclesByTenant' => $pendingBillingCyclesByTenant,
+            'pendingBillingCyclesInPeriodByTenant' => $pendingBillingCyclesInPeriodByTenant,
+            'pendingBillingCycleCount' => $pendingBillingCycleCount,
+            'tenantsNeedingBillingCount' => $tenantsNeedingBillingCount,
             'totalBedCount' => $totalBedCount,
             'occupiedBedCount' => $occupiedBedCount,
             'vacantBedCount' => $vacantBedCount,
@@ -340,10 +469,22 @@ class AdminDashboardController extends Controller
             'thisMonthRevenue' => $thisMonthRevenue,
             'monthlyRevenueChange' => $monthlyRevenueChange,
             'dashboardRange' => $dashboardRange,
+            'selectedDashboardMonthValue' => $selectedDashboardMonthValue,
+            'selectedDashboardYear' => $selectedDashboardYear,
+            'dashboardYears' => $dashboardYears,
             'dashboardRangeLabel' => $dashboardRangeLabel,
             'periodCollectedRevenue' => $periodCollectedRevenue,
+            'periodMaintenanceTotal' => $periodMaintenanceTotal,
+            'periodMaintenanceCount' => $periodMaintenanceCount,
+            'totalCompletedMaintenanceCost' => $totalCompletedMaintenanceCost,
+            'totalEstimatedMaintenanceCost' => $totalEstimatedMaintenanceCost,
+            'netRevenue' => $netRevenue,
+            'allTimeNetRevenue' => $allTimeNetRevenue,
             'periodExpectedRevenue' => $periodExpectedRevenue,
             'periodOutstandingTotal' => $periodOutstandingTotal,
+            'periodOverdueBillingCount' => $periodOverdueBillingCount,
+            'periodOverdueTotal' => $periodOverdueTotal,
+            'periodNewTenantCount' => $periodNewTenantCount,
             'previousPeriodRevenue' => $previousPeriodRevenue,
             'periodRevenueChange' => $periodRevenueChange,
             'overdueTotal' => $overdueTotal,
@@ -356,7 +497,15 @@ class AdminDashboardController extends Controller
             'revenueByYear' => $revenueByYear,
             'revenueYears' => $revenueYears,
             'selectedRevenueYear' => $selectedRevenueYear,
+            'selectedRevenueMonthValue' => $selectedRevenueMonthValue,
+            'revenuePeriodLabel' => $revenuePeriodLabel,
+            'revenuePeriodCollected' => $revenuePeriodCollected,
+            'revenuePeriodMaintenanceTotal' => $revenuePeriodMaintenanceTotal,
+            'revenuePeriodMaintenanceCount' => $revenuePeriodMaintenanceRecords->count(),
+            'revenuePeriodNet' => $revenuePeriodNet,
             'selectedYearBillings' => $selectedYearBillings,
+            'selectedYearMaintenanceTotal' => $selectedYearMaintenanceTotal,
+            'selectedYearNetRevenue' => $selectedYearNetRevenue,
             'selectedYearMonthlyRevenue' => $selectedYearMonthlyRevenue,
             'transactionLogs' => $transactionLogs,
         ]);

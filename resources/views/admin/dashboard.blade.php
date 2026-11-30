@@ -75,6 +75,13 @@
                             aria-label="{{ $newComplaintCount }} new {{ \Illuminate\Support\Str::plural('complaint', $newComplaintCount) }}">{{ $newComplaintCount }}</span>
                     @endif
                 </a>
+                <a class="sidebar-link" href="#maintenance" data-dashboard-target="maintenance"
+                    title="Maintenance"><i class="bi bi-tools" aria-hidden="true"></i>Maintenance
+                    @if ($openMaintenanceCount > 0)
+                        <span class="sidebar-notification-badge"
+                            aria-label="{{ $openMaintenanceCount }} open maintenance {{ \Illuminate\Support\Str::plural('task', $openMaintenanceCount) }}">{{ $openMaintenanceCount }}</span>
+                    @endif
+                </a>
                 @if ($account->role === 'owner')
                     <a class="sidebar-link" href="#activity" data-dashboard-target="activity"
                         title="Service Desk"><i class="bi bi-clock-history" aria-hidden="true"></i>Activity log</a>
@@ -99,7 +106,24 @@
                     aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i><span
                         class="visually-hidden">Open navigation</span></button>
                 <div class="topbar-actions">
-                    <form class="dashboard-range-form" data-dashboard-view="overview" data-loading-message="Updating dashboard metrics…" method="GET" action="{{ route('admin.dashboard') }}"><label class="visually-hidden" for="dashboardRange">Dashboard date range</label><select id="dashboardRange" name="dashboard_range" onchange="this.form.submit()"><option value="this_month" @selected($dashboardRange === 'this_month')>This Month</option><option value="last_month" @selected($dashboardRange === 'last_month')>Last Month</option><option value="last_6_months" @selected($dashboardRange === 'last_6_months')>Last 6 Months</option><option value="this_year" @selected($dashboardRange === 'this_year')>This Year</option><option value="last_12_months" @selected($dashboardRange === 'last_12_months')>Last 12 Months</option></select></form>
+                    <form class="dashboard-range-form" data-dashboard-view="overview" data-loading-message="Updating dashboard metrics…" method="GET" action="{{ route('admin.dashboard') }}">
+                        @if ($selectedRevenueYear !== (string) $selectedDashboardYear)
+                            <input type="hidden" name="revenue_year" value="{{ $selectedRevenueYear }}">
+                        @endif
+                        <label class="visually-hidden" for="dashboardMonth">Dashboard month</label>
+                        <select id="dashboardMonth" name="dashboard_month" aria-label="Filter dashboard by month" onchange="this.form.submit()">
+                            <option value="all" @selected($selectedDashboardMonthValue === 'all')>All months</option>
+                            @foreach (range(1, 12) as $monthNumber)
+                                <option value="{{ $monthNumber }}" @selected($selectedDashboardMonthValue === (string) $monthNumber)>{{ \Carbon\Carbon::create(null, $monthNumber, 1)->format('F') }}</option>
+                            @endforeach
+                        </select>
+                        <label class="visually-hidden" for="dashboardYear">Dashboard year</label>
+                        <select id="dashboardYear" name="dashboard_year" aria-label="Filter dashboard by year" onchange="this.form.submit()">
+                            @foreach ($dashboardYears as $year)
+                                <option value="{{ $year }}" @selected($selectedDashboardYear === $year)>{{ $year }}</option>
+                            @endforeach
+                        </select>
+                    </form>
                     <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Switch to dark mode"><i class="bi bi-moon-stars-fill" aria-hidden="true"></i></button>
                     <button class="theme-toggle dashboard-settings" type="button" data-bs-toggle="modal" data-bs-target="#adminSettingsModal" aria-label="Open account settings" title="Account settings"><i class="bi bi-gear" aria-hidden="true"></i></button>
                 </div>
@@ -114,74 +138,54 @@
                 $occupiedBedPercentage = $totalBedCount > 0 ? ($occupiedBedCount / $totalBedCount) * 100 : 0;
             @endphp
             <section class="owner-kpi-grid" aria-label="Business performance overview" data-dashboard-view="overview">
-                <button class="owner-kpi-card owner-kpi-tenants" type="button" data-dashboard-target="tenants"><span class="owner-kpi-icon"><i class="bi bi-people-fill" aria-hidden="true"></i></span><span class="owner-kpi-label">Active tenants</span><strong>{{ $activeTenantCount }}</strong><small>{{ $inactiveTenants->count() }} inactive tenant{{ $inactiveTenants->count() === 1 ? '' : 's' }} · view tenant health</small><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
+                <button class="owner-kpi-card owner-kpi-tenants" type="button" data-dashboard-target="tenants"><span class="owner-kpi-icon"><i class="bi bi-people-fill" aria-hidden="true"></i></span><span class="owner-kpi-label">Active tenants</span><strong>{{ $activeTenantCount }}</strong><small>{{ $periodNewTenantCount }} new in {{ ucfirst($dashboardRangeLabel) }} · {{ $inactiveTenants->count() }} inactive</small><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
                 <button class="owner-kpi-card owner-kpi-occupancy" type="button" data-dashboard-target="rooms"><span class="owner-kpi-icon"><i class="bi bi-buildings-fill" aria-hidden="true"></i></span><span class="owner-kpi-label">Occupancy rate</span><strong>{{ number_format($occupiedBedPercentage, 1) }}%</strong><small>{{ $occupiedBedCount }} occupied · {{ $vacantBedCount }} bed{{ $vacantBedCount === 1 ? '' : 's' }} available</small><span class="owner-occupancy-bar"><i style="width: {{ min(100, $occupiedBedPercentage) }}%"></i></span><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
-                <button class="owner-kpi-card owner-kpi-revenue" type="button" data-dashboard-target="revenue"><span class="owner-kpi-icon"><i class="bi bi-cash-coin" aria-hidden="true"></i></span><span class="owner-kpi-label">Revenue collected</span><strong>&#8369;{{ number_format($periodCollectedRevenue, 2) }}</strong><small>{{ $periodRevenueChange === null ? 'No prior-period comparison' : (($periodRevenueChange >= 0 ? 'Up ' : 'Down ') . number_format(abs($periodRevenueChange), 1) . '% from prior period') }}</small><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
+                <button class="owner-kpi-card owner-kpi-revenue" type="button" data-dashboard-target="revenue"><span class="owner-kpi-icon"><i class="bi bi-cash-coin" aria-hidden="true"></i></span><span class="owner-kpi-label">Revenue collected</span><strong>&#8369;{{ number_format($periodCollectedRevenue, 2) }}</strong><small>{{ $dashboardRangeLabel }} · {{ $periodRevenueChange === null ? 'All-time: ₱'.number_format($paidTotal, 2) : (($periodRevenueChange >= 0 ? 'Up ' : 'Down ') . number_format(abs($periodRevenueChange), 1) . '% vs prior · All-time ₱'.number_format($paidTotal, 2)) }}</small><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
                 <button class="owner-kpi-card owner-kpi-advance" type="button" data-dashboard-target="advance-payments"><span class="owner-kpi-icon"><i class="bi bi-wallet2" aria-hidden="true"></i></span><span class="owner-kpi-label">Advance payment in hand</span><strong>&#8369;{{ number_format($advancePaymentTotal, 2) }}</strong><small>Total advance credit available across tenants</small><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
-                <button class="owner-kpi-card owner-kpi-risk" type="button" data-dashboard-target="overdue-billings"><span class="owner-kpi-icon"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i></span><span class="owner-kpi-label">Outstanding payments</span><strong>&#8369;{{ number_format($outstandingTotal, 2) }}</strong><small>{{ $overdueBillingCount }} overdue · &#8369;{{ number_format($overdueTotal, 2) }} at risk</small><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
+                <button class="owner-kpi-card owner-kpi-risk" type="button" data-dashboard-target="overdue-billings"><span class="owner-kpi-icon"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i></span><span class="owner-kpi-label">Outstanding payments</span><strong>&#8369;{{ number_format($periodOutstandingTotal, 2) }}</strong><small>{{ $periodOverdueBillingCount }} overdue in {{ ucfirst($dashboardRangeLabel) }} · Total open: &#8369;{{ number_format($outstandingTotal, 2) }}</small><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
+                <button class="owner-kpi-card owner-kpi-maintenance" type="button" data-dashboard-target="maintenance"><span class="owner-kpi-icon"><i class="bi bi-tools" aria-hidden="true"></i></span><span class="owner-kpi-label">Maintenance costs</span><strong>&#8369;{{ number_format($periodMaintenanceTotal, 2) }}</strong><small>{{ $periodMaintenanceCount }} completed in {{ ucfirst($dashboardRangeLabel) }} · All-time: &#8369;{{ number_format($totalCompletedMaintenanceCost, 2) }}</small><i class="bi bi-arrow-up-right owner-kpi-arrow" aria-hidden="true"></i></button>
             </section>
 
             <section class="owner-finance-strip" data-dashboard-view="overview" aria-label="Financial health">
                 <article><span>Expected revenue</span><strong>&#8369;{{ number_format($periodExpectedRevenue, 2) }}</strong><small>Billings created in {{ strtolower($dashboardRangeLabel) }}</small></article>
                 <article><span>Collection rate</span><strong>{{ $collectionRate === null ? '—' : number_format($collectionRate, 1) . '%' }}</strong><small>{{ $collectionRate !== null && $collectionRate < 90 ? 'Below the 90% collection target' : 'Collected against expected revenue' }}</small></article>
-                <article><span>Period balance</span><strong>&#8369;{{ number_format($periodOutstandingTotal, 2) }}</strong><small>Unpaid balance from this period</small></article>
-                <button class="owner-finance-upcoming" type="button" data-upcoming-billing-trigger aria-haspopup="dialog" aria-controls="upcomingBillingDialog">
-                    <span>Due in 7 days</span>
-                    <strong>&#8369;{{ number_format($tenantsNearBillingDate->sum('rent_price'), 2) }}</strong>
-                    <small>{{ $tenantsNearBillingDate->count() }} tenant{{ $tenantsNearBillingDate->count() === 1 ? '' : 's' }} approaching billing</small>
-                    <i class="bi bi-arrow-up-right owner-finance-arrow" aria-hidden="true"></i>
+                <article><span>All-time collected</span><strong>&#8369;{{ number_format($paidTotal, 2) }}</strong><small>Collected across all payment records</small></article>
+                <article><span>Net revenue</span><strong>&#8369;{{ number_format($netRevenue, 2) }}</strong><small>Collected &#8369;{{ number_format($periodCollectedRevenue, 2) }} &minus; Maintenance &#8369;{{ number_format($periodMaintenanceTotal, 2) }}</small></article>
+                <button class="owner-finance-billing-due" type="button" data-bs-toggle="modal"
+                    data-bs-target="#tenantsToBillModal" aria-label="Show {{ $tenantsNeedingBillingCount }} tenant{{ $tenantsNeedingBillingCount === 1 ? '' : 's' }} to bill for {{ $dashboardRangeLabel }}">
+                    <span>Tenants to bill</span>
+                    <strong>{{ $tenantsNeedingBillingCount }}</strong>
+                    <small>{{ $pendingBillingCycleCount }} outstanding billing month{{ $pendingBillingCycleCount === 1 ? '' : 's' }}</small>
                 </button>
             </section>
-
-            <dialog class="owner-upcoming-dialog" id="upcomingBillingDialog" aria-labelledby="upcomingBillingTitle">
-                <div class="owner-upcoming-dialog-heading">
-                    <div>
-                        <span class="dashboard-kicker">Upcoming payments</span>
-                        <h2 id="upcomingBillingTitle">Tenants due within 7 days</h2>
-                    </div>
-                    <button class="owner-upcoming-dialog-close" type="button" data-upcoming-billing-close aria-label="Close upcoming billing list">
-                        <i class="bi bi-x-lg" aria-hidden="true"></i>
-                    </button>
-                </div>
-                @if ($tenantsNearBillingDate->isEmpty())
-                    <p class="owner-upcoming-empty">No tenants are approaching a billing date in the next 7 days.</p>
-                @else
-                    <ul class="owner-upcoming-list">
-                        @foreach ($tenantsNearBillingDate as $tenant)
-                            <li>
-                                <div class="owner-upcoming-tenant">
-                                    <strong>{{ $tenant->tenant_name }}</strong>
-                                    <small>Room {{ $tenant->room_number }} · &#8369;{{ number_format($tenant->rent_price, 2) }} </small>
-                                </div>
-                                <div class="owner-upcoming-due">
-                                    <strong>{{ $tenant->days_until_billing === 0 ? 'Due today' : 'Due in '.$tenant->days_until_billing.' day'.($tenant->days_until_billing === 1 ? '' : 's') }}</strong>
-                                    <time datetime="{{ $tenant->next_billing_date }}">{{ \Carbon\Carbon::parse($tenant->next_billing_date)->format('M j') }}</time>
-                                </div>
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-            </dialog>
 
             @php
                 $overdueRoomIds = $overdueBillings->pluck('room_id')->map(fn ($id) => (int) $id)->all();
             @endphp
 
             @php
-                $revenueMax = max(1, $monthlyRevenue->max('amount'));
+                $trendMin = min(0, $monthlyRevenue->min('amount'), $monthlyRevenue->min('net_revenue'));
+                $trendMax = max(1, $monthlyRevenue->max('amount'), $monthlyRevenue->max('net_revenue'));
+                $trendRange = max(1, $trendMax - $trendMin);
+                $pointCount = $monthlyRevenue->count();
+                $trendStartX = $pointCount > 6 ? 68 : 80;
+                $trendStepX = $pointCount > 1 ? ($pointCount > 6 ? 44 : 92) : 0;
                 $tenantMax = max(
                     1,
                     $monthlyRevenue->max(fn($month) => max($month['active_tenants'], $month['inactive_tenants'])),
                 );
                 $revenuePoints = $monthlyRevenue
                     ->values()
-                    ->map(fn($month, $index) => 80 + $index * 92 . ',' . (170 - ($month['amount'] / $revenueMax) * 125))
+                    ->map(fn($month, $index) => ($trendStartX + $index * $trendStepX) . ',' . (170 - (($month['amount'] - $trendMin) / $trendRange) * 125))
+                    ->implode(' ');
+                $netRevenuePoints = $monthlyRevenue
+                    ->values()
+                    ->map(fn($month, $index) => ($trendStartX + $index * $trendStepX) . ',' . (170 - (($month['net_revenue'] - $trendMin) / $trendRange) * 125))
                     ->implode(' ');
                 $activeTenantPoints = $monthlyRevenue
                     ->values()
                     ->map(
-                        fn($month, $index) => 80 +
-                            $index * 92 .
+                        fn($month, $index) => ($trendStartX + $index * $trendStepX) .
                             ',' .
                             (170 - ($month['active_tenants'] / $tenantMax) * 125),
                     )
@@ -189,8 +193,7 @@
                 $inactiveTenantPoints = $monthlyRevenue
                     ->values()
                     ->map(
-                        fn($month, $index) => 80 +
-                            $index * 92 .
+                        fn($month, $index) => ($trendStartX + $index * $trendStepX) .
                             ',' .
                             (170 - ($month['inactive_tenants'] / $tenantMax) * 125),
                     )
@@ -201,16 +204,14 @@
             <section class="trend-chart-grid" data-dashboard-view="overview">
                 <article class="dashboard-card trend-chart-card" data-trend-chart>
                     <div class="card-heading">
-                        <div><span class="dashboard-kicker">REVENUE TREND</span>
-                            <h2>Monthly revenue</h2>
+                        <div><span class="dashboard-kicker">REVENUE TREND ({{ strtoupper($dashboardRangeLabel) }})</span>
+                            <h2>Monthly revenue and net revenue</h2>
                         </div><button class="overview-link" type="button" data-dashboard-target="revenue">View
                             Revenue <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
                     </div>
-                    <div class="trend-chart-meta"><span><i class="bi bi-circle-fill trend-revenue-dot"
-                                aria-hidden="true"></i>{{ $lastMonth['amount'] >= ($previousMonth['amount'] ?? 0) ? 'Up' : 'Down' }}
-                            from last month</span></div>
+                    <div class="trend-chart-meta"><span><i class="bi bi-circle-fill trend-revenue-dot" aria-hidden="true"></i>Revenue</span><span><i class="bi bi-circle-fill trend-net-revenue-dot" aria-hidden="true"></i>Net revenue</span></div>
                     <div class="trend-chart-wrap"><svg class="trend-chart" viewBox="0 0 620 220" role="img"
-                            aria-label="Six month revenue trend">
+                            aria-label="Revenue trend for {{ $dashboardRangeLabel }}">
                             <line x1="55" y1="45" x2="565" y2="45"
                                 class="trend-grid-line" />
                             <line x1="55" y1="108" x2="565" y2="108"
@@ -218,10 +219,16 @@
                             <line x1="55" y1="170" x2="565" y2="170"
                                 class="trend-grid-line" />
                             <polyline class="trend-line trend-line-revenue" points="{{ $revenuePoints }}" />
+                            <polyline class="trend-line trend-line-net-revenue" points="{{ $netRevenuePoints }}" />
                             @foreach ($monthlyRevenue->values() as $index => $month)
                                 @php
-                                    $pointX = 80 + $index * 92;
-                                    $pointY = 170 - ($month['amount'] / $revenueMax) * 125;
+                                    $pointX = $trendStartX + $index * $trendStepX;
+                                    $pointY = 170 - (($month['amount'] - $trendMin) / $trendRange) * 125;
+                                    $netPointY = 170 - (($month['net_revenue'] - $trendMin) / $trendRange) * 125;
+                                    $revenueLabelY = max(14, $pointY - 10);
+                                    $netRevenueLabelY = abs($pointY - $netPointY) < 22
+                                        ? min(195, $netPointY + 18)
+                                        : max(14, $netPointY - 10);
                                 @endphp
                                 <circle class="trend-point trend-point-revenue" cx="{{ $pointX }}"
                                     cy="{{ $pointY }}" r="5" tabindex="0"
@@ -229,9 +236,18 @@
                                     aria-label="{{ $month['label'] }} revenue: PHP {{ number_format($month['amount'], 2) }}">
                                     <title>{{ $month['label'] }} revenue: PHP {{ number_format($month['amount'], 2) }}</title>
                                 </circle>
-                                <text class="trend-value-label" x="{{ $pointX }}"
-                                    y="{{ max(14, $pointY - 10) }}" text-anchor="middle" aria-hidden="true">
+                                <circle class="trend-point trend-point-net-revenue" cx="{{ $pointX }}"
+                                    cy="{{ $netPointY }}" r="4" tabindex="0" role="img"
+                                    aria-label="{{ $month['label'] }} net revenue: PHP {{ number_format($month['net_revenue'], 2) }}">
+                                    <title>{{ $month['label'] }} net revenue: PHP {{ number_format($month['net_revenue'], 2) }}</title>
+                                </circle>
+                                <text class="trend-value-label trend-value-label-revenue" x="{{ $pointX }}"
+                                    y="{{ $revenueLabelY }}" text-anchor="middle" aria-hidden="true">
                                     ₱{{ number_format($month['amount'], 0) }}
+                                </text>
+                                <text class="trend-value-label trend-value-label-net" x="{{ $pointX }}"
+                                    y="{{ $netRevenueLabelY }}" text-anchor="middle" aria-hidden="true">
+                                    ₱{{ number_format($month['net_revenue'], 0) }}
                                 </text>
                                 <text x="{{ $pointX }}" y="205" text-anchor="middle"
                                     class="trend-axis-label">{{ $month['label'] }}</text>
@@ -290,7 +306,7 @@
                             <p class="owner-rooms-empty">No rooms have been added yet.</p>
                         @endforelse
                     </div>
-                    <div class="owner-room-legend"><span><i class="legend-vacant"></i>{{ $vacantRoomCount }} vacant rooms</span><span><i class="legend-occupied"></i>Occupied</span><span><i class="legend-near"></i>{{ $nearCapacityRooms->count() }} rooms are 80%+ full</span><span><i class="legend-full"></i>{{ $fullyOccupiedRoomCount }} rooms are full</span><span><i class="legend-overdue"></i>Red outline: overdue</span></div>
+                    <div class="owner-room-legend"><span><i class="legend-vacant"></i>{{ $vacantRoomCount }} vacant rooms</span><span><i class="legend-near"></i>{{ $nearCapacityRooms->count() }} rooms are 80%+ full</span><span><i class="legend-full"></i>{{ $fullyOccupiedRoomCount }} rooms are full</span><span><i class="legend-overdue"></i>Red outline: overdue</span></div>
                 </section>
                 <article class="owner-action-card"><div class="owner-section-heading"><div><span class="dashboard-kicker">Action center</span><h2>Needs attention</h2></div></div><button type="button" data-dashboard-target="overdue-billings"><i class="bi bi-cash-stack"></i><span><strong>{{ $overdueBillingCount }} overdue billings</strong><small>Review balances and contact tenants</small></span><i class="bi bi-chevron-right"></i></button><button type="button" data-dashboard-target="rooms"><i class="bi bi-door-open"></i><span><strong>{{ $vacantBedCount }} vacant beds</strong><small>Review rooms ready to fill</small></span><i class="bi bi-chevron-right"></i></button><button type="button" data-dashboard-target="complaints"><i class="bi bi-chat-left-text"></i><span><strong>{{ $pendingComplaintCount }} open complaints</strong><small>Check pending service requests</small></span><i class="bi bi-chevron-right"></i></button></article>
             </section>
@@ -510,21 +526,34 @@
                 <div class="revenue-page-heading">
                     <div><span class="dashboard-kicker">REVENUE CENTER</span>
                         <h2>Revenue</h2>
-                    </div><button class="tenant-add-button revenue-report-button" type="button"
+                    </div>
+                    <form class="revenue-filter revenue-month-filter" data-loading-message="Updating monthly revenue…" method="GET" action="{{ route('admin.dashboard') }}#revenue">
+                        <input type="hidden" name="dashboard_month" value="{{ $selectedDashboardMonthValue }}">
+                        <input type="hidden" name="dashboard_year" value="{{ $selectedDashboardYear }}">
+                        <label class="visually-hidden" for="revenue_month">Revenue month</label>
+                        <select id="revenue_month" name="revenue_month" aria-label="Filter revenue by month" onchange="this.form.submit()">
+                            @foreach (range(1, 12) as $monthNumber)
+                                <option value="{{ $monthNumber }}" @selected($selectedRevenueMonthValue === (string) $monthNumber)>{{ \Carbon\Carbon::create(null, $monthNumber, 1)->format('F') }}</option>
+                            @endforeach
+                        </select>
+                        <label class="visually-hidden" for="revenue_summary_year">Revenue year</label>
+                        <select id="revenue_summary_year" name="revenue_year" aria-label="Filter revenue by year" onchange="this.form.submit()">
+                            @foreach ($revenueYears as $year)
+                                <option value="{{ $year }}" @selected($selectedRevenueYear === $year)>{{ $year }}</option>
+                            @endforeach
+                        </select>
+                    </form>
+                    <button class="tenant-add-button revenue-report-button" type="button"
                         data-bs-toggle="modal" data-bs-target="#revenueReportModal"><i
                             class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i><span>Generate
                             Report</span></button>
                 </div>
                 <div class="revenue-stat-grid">
-                    <article class="metric-card metric-green"><span class="metric-label">TOTAL
-                            REVENUE</span><strong>₱{{ number_format($paidTotal, 2) }}</strong><small>Collected across
-                            all records</small></article>
-                    <article class="metric-card metric-blue"><span class="metric-label">THIS
-                            MONTH</span><strong>₱{{ number_format($thisMonthRevenue, 2) }}</strong><small>{{ $monthlyRevenueChange === null ? 'No comparison available' : ($monthlyRevenueChange >= 0 ? '↑ ' : '↓ ') . number_format(abs($monthlyRevenueChange), 1) . '% from last month' }}</small>
-                    </article>
+                    <article class="metric-card metric-green"><span class="metric-label">TOTAL REVENUE</span><strong>₱{{ number_format($revenuePeriodCollected, 2) }}</strong><small>Collected in {{ $revenuePeriodLabel }}</small></article>
+                    <article class="metric-card metric-red"><span class="metric-label">MAINTENANCE
+                            COSTS</span><strong>₱{{ number_format($revenuePeriodMaintenanceTotal, 2) }}</strong><small>{{ $revenuePeriodMaintenanceCount }} completed in {{ $revenuePeriodLabel }}</small></article>
                     <article class="metric-card metric-yellow"><span
-                            class="metric-label">PENDING</span><strong>₱{{ number_format($outstandingTotal, 2) }}</strong><small>{{ $billings->whereIn('status', ['unpaid', 'partial', 'overdue'])->count() }}
-                            billing records</small></article>
+                            class="metric-label">NET REVENUE</span><strong>₱{{ number_format($revenuePeriodNet, 2) }}</strong><small>Total revenue less maintenance costs in {{ $revenuePeriodLabel }}</small></article>
                 </div>
                 <article class="dashboard-card">
                     <div class="card-heading">
@@ -532,8 +561,11 @@
                             <h2>Annual collected revenue</h2>
                         </div>
                         <form class="revenue-filter" data-loading-message="Updating revenue chart and payment history…" method="GET" action="{{ route('admin.dashboard') }}#revenue">
-                            <label class="visually-hidden" for="revenue_year">Select revenue year</label><select
-                                id="revenue_year" name="revenue_year" onchange="this.form.submit()">
+                            <input type="hidden" name="dashboard_month" value="{{ $selectedDashboardMonthValue }}">
+                            <input type="hidden" name="dashboard_year" value="{{ $selectedDashboardYear }}">
+                            <input type="hidden" name="revenue_month" value="{{ $selectedRevenueMonthValue }}">
+                            <label class="visually-hidden" for="revenue_chart_year">Select revenue chart year</label><select
+                                id="revenue_chart_year" name="revenue_year" onchange="this.form.submit()">
                                 @foreach ($revenueYears as $year)
                                     <option value="{{ $year }}" @selected($selectedRevenueYear === $year)>
                                         {{ $year }}</option>
@@ -584,6 +616,64 @@
                 </article>
             </section>
 
+            <section class="dashboard-card dashboard-grid maintenance-dashboard-panel" data-dashboard-view="maintenance">
+                <div class="card-heading maintenance-panel-heading">
+                    <div><span class="dashboard-kicker">SERVICE DESK</span>
+                        <h2>Maintenance</h2>
+                    </div>
+                    <div class="directory-actions maintenance-directory-actions">
+                        <label class="dashboard-search" for="maintenanceSearch"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Search maintenance</span><input id="maintenanceSearch" type="search" placeholder="Search subject, tenant, room, assignee" data-list-search="maintenance-table"></label>
+                        <select class="form-select" id="maintenanceStatusFilter" aria-label="Filter maintenance by status">
+                            <option value="">All statuses</option>
+                            @foreach (['pending', 'scheduled', 'in progress', 'completed', 'cancelled'] as $status)
+                                <option value="{{ $status }}">{{ ucfirst($status) }}</option>
+                            @endforeach
+                        </select>
+                        <button class="tenant-add-button maintenance-add-button" type="button" data-add-maintenance-trigger data-bs-toggle="modal" data-bs-target="#addMaintenanceModal"><i class="bi bi-plus-lg" aria-hidden="true"></i><span>Add maintenance</span></button>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="admin-table maintenance-table" id="maintenance-table">
+                        <thead><tr><th>Maintenance</th><th>Source / Room</th><th>Priority</th><th>Status</th><th>Assigned to</th><th>Scheduled</th><th>Est. / Actual cost</th><th>Action</th></tr></thead>
+                        <tbody>
+                            @forelse ($maintenance as $item)
+                                @php
+                                    $maintenanceSearchValue = strtolower(implode(' ', array_filter([
+                                        $item->subject ?: 'General maintenance',
+                                        $item->description,
+                                        $item->admin_notes,
+                                        $item->tenant_name,
+                                        $item->room_number ? 'room '.$item->room_number : null,
+                                        $item->assigned_to,
+                                        $item->complaint_id ? 'complaint #'.$item->complaint_id : 'standalone',
+                                    ])));
+                                @endphp
+                                <tr data-search-row data-maintenance-status="{{ strtolower((string) $item->maintenance_status) }}" data-search-value="{{ $maintenanceSearchValue }}">
+                                    <td><span class="table-primary-text">{{ $item->subject ?: 'General maintenance' }}</span><span class="table-secondary-text">{{ Str::limit($item->description ?: ($item->admin_notes ?: 'Standalone maintenance record'), 45) }}</span></td>
+                                    <td>
+                                        @if ($item->complaint_id)
+                                            <span class="table-primary-text">Complaint #{{ $item->complaint_id }}</span>
+                                            <span class="table-secondary-text">{{ $item->tenant_name ?: 'Tenant' }}{{ $item->room_number ? ' · Room '.$item->room_number : '' }}</span>
+                                        @else
+                                            <span class="table-secondary-text">Standalone</span>
+                                        @endif
+                                    </td>
+                                    <td><span class="admin-status admin-status-{{ $item->maintenance_priority ?: 'pending' }}">{{ ucfirst($item->maintenance_priority ?: 'Not set') }}</span></td>
+                                    <td><span class="admin-status admin-status-{{ str_replace(' ', '-', $item->maintenance_status ?: 'pending') }}">{{ ucfirst($item->maintenance_status ?: 'Not created') }}</span></td>
+                                    <td>{{ $item->assigned_to ?: 'Unassigned' }}</td>
+                                    <td>{{ $item->scheduled_at ? \Carbon\Carbon::parse($item->scheduled_at)->format('M j, Y g:i A') : 'Not scheduled' }}</td>
+                                    <td><span class="table-primary-text">&#8369;{{ number_format((float) ($item->actual_cost ?? 0), 2) }}</span><span class="table-secondary-text">Est. &#8369;{{ number_format((float) ($item->estimated_cost ?? 0), 2) }}</span></td>
+                                    <td class="inquiry-actions-cell"><div class="inquiry-action-group"><button class="btn btn-sm inquiry-view-button inquiry-action-button" type="button" data-bs-toggle="modal" data-bs-target="#maintenanceModal{{ $item->maintenance_id }}"><i class="bi bi-pencil-square" aria-hidden="true"></i><span>Manage</span></button></div></td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="8"><div class="empty-state"><p>No maintenance records found.</p></div></td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                    <p class="table-search-empty" data-maintenance-empty hidden>No maintenance records match your filters.</p>
+                </div>
+            </section>
+
             @if ($account->role === 'owner')
                 <section class="dashboard-card dashboard-grid" data-dashboard-view="activity">
                     <div class="card-heading">
@@ -622,44 +712,6 @@
                         data-bs-target="#createBillingModal"><i class="bi bi-plus-lg"
                             aria-hidden="true"></i><span>Create billing</span></button>
                 </div>
-                <form class="billing-create-form" method="POST" action="{{ route('admin.billings.store') }}"
-                    hidden>
-                    @csrf
-                    <input type="hidden" name="form_context" value="billings">
-                    <div class="billing-form-heading">
-                        <div><span class="dashboard-kicker">CREATE BILLING</span>
-                            <h3>Bill a tenant on their scheduled date</h3>
-                        </div><small>The rent amount is taken from the tenant's assigned room.</small>
-                    </div>
-                    <div class="billing-form-fields">
-                        <label>Billing date<input class="form-control" name="billing_date" type="date"
-                                value="{{ old('billing_date', now()->toDateString()) }}" required
-                                data-hidden-billing-date></label>
-                        <label>Tenant<select class="form-select" name="tenant_id" required data-billing-tenant>
-                                <option value="">Choose a tenant...</option>
-                                @foreach ($tenants as $tenant)
-                                    <option value="{{ $tenant->tenant_id }}"
-                                        data-billing-day="{{ \Carbon\Carbon::parse($tenant->move_in_date)->day }}"
-                                        @selected((int) old('tenant_id') === $tenant->tenant_id)>{{ $tenant->tenant_name }} · Room
-                                        {{ $tenant->room_number }} · ₱{{ number_format($tenant->rent_price, 2) }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label>Water bill<input class="form-control" name="water_bill" type="number" min="0"
-                                step="10" value="{{ old('water_bill', 0) }}"></label>
-                        <label>Electricity bill<input class="form-control" name="electricity_bill" type="number"
-                                min="0" step="10" value="{{ old('electricity_bill', 0) }}"></label>
-                        <label>Other charges<input class="form-control" name="others" type="number" min="0"
-                                step="10" value="{{ old('others', 0) }}"></label>
-                        <label>Other charge description<textarea class="form-control" name="others_description"
-                                rows="3" maxlength="1000"
-                                placeholder="Optional description for other charges">{{ old('others_description') }}</textarea></label>
-                    </div>
-                    <div class="billing-form-footer"><small data-billing-eligibility></small><button
-                            class="tenant-add-button" type="submit"><i class="bi bi-plus-lg"
-                                aria-hidden="true"></i>Create billing</button></div>
-                </form>
                 @include('admin.partials.billing-table', [
                     'billings' => $currentBillings,
                     'paginationFragment' => 'billings',
@@ -768,8 +820,7 @@
                 <form class="inquiry-filter-form" data-loading-message="Updating inquiries…" method="GET" action="{{ route('admin.dashboard') }}">
                     <input class="form-control" name="inquiry_search" type="search"
                         value="{{ $inquiryFilters['inquiry_search'] ?? '' }}"
-                        placeholder="Search name, email, or subject" aria-label="Search inquiries"
-                        data-list-search="inquiries-list">
+                        placeholder="Search name, email, or subject" aria-label="Search inquiries">
                     <select class="form-select" name="inquiry_status" aria-label="Filter inquiries by status">
                         <option value="">All statuses</option>
                         @foreach (['new', 'contacted'] as $status)
@@ -922,6 +973,9 @@
                         </thead>
                         <tbody>
                             @forelse ($complaints as $complaint)
+                                @php
+                                    $linkedMaintenance = $maintenanceByComplaint->get($complaint->complaint_id);
+                                @endphp
                                 <tr>
                                     <td><span
                                             class="table-primary-text">{{ $complaint->subject ?: 'Maintenance request' }}</span><span
@@ -942,8 +996,11 @@
                                         @endif
                                     </td>
                                     <td>{{ \Carbon\Carbon::parse($complaint->sent_at)->format('M j, Y') }}</td>
-                                    <td><span
-                                            class="admin-status admin-status-{{ str_replace(' ', '-', strtolower($complaint->status)) }}">{{ ucfirst($complaint->status) }}</span>
+                                    <td>
+                                        <span class="admin-status admin-status-{{ str_replace(' ', '-', strtolower($complaint->status)) }}">{{ ucfirst($complaint->status) }}</span>
+                                        @if ($linkedMaintenance)
+                                            <span class="table-secondary-text">Maint: {{ ucfirst($linkedMaintenance->maintenance_status) }}</span>
+                                        @endif
                                     </td>
                                     <td class="inquiry-actions-cell">
                                         <div class="inquiry-action-group">
@@ -978,7 +1035,50 @@
             @include('admin.partials.cash-payment-modals')
             @include('admin.partials.settings-modal')
             @include('admin.partials.complaint-details-modals')
+            @include('admin.partials.maintenance-modals')
             @include('admin.partials.revenue-report-modal')
+            <div class="modal fade billing-modal" id="tenantsToBillModal" tabindex="-1"
+                aria-labelledby="tenantsToBillModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                    <div class="modal-content">
+                        <div class="modal-header billing-modal-header">
+                            <div>
+                                <span class="dashboard-kicker">BILLING OVERVIEW</span>
+                                <h2 class="modal-title fs-5" id="tenantsToBillModalLabel">Tenants to bill - {{ $dashboardRangeLabel }}</h2>
+                            </div>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body billing-modal-body">
+                            <p class="table-secondary-text">Tenants with billing dates in the selected dashboard period.</p>
+                            <div class="admin-table-wrap">
+                                <table class="admin-table billing-data-table">
+                                    <thead>
+                                        <tr><th>Tenant</th><th>Billing date</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        @php $hasPendingBillingInPeriod = false; @endphp
+                                        @foreach ($tenants as $tenant)
+                                            @foreach ($pendingBillingCyclesInPeriodByTenant->get($tenant->tenant_id, []) as $billingDate)
+                                                @php $hasPendingBillingInPeriod = true; @endphp
+                                                <tr>
+                                                    <td>{{ $tenant->tenant_name }}</td>
+                                                    <td>{{ \Carbon\Carbon::parse($billingDate)->format('F j, Y') }}</td>
+                                                </tr>
+                                            @endforeach
+                                        @endforeach
+                                        @unless ($hasPendingBillingInPeriod)
+                                            <tr><td colspan="2" class="text-center">No tenants are due for billing in this period.</td></tr>
+                                        @endunless
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="modal-footer billing-modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <div class="modal fade billing-modal" id="createBillingModal" tabindex="-1"
                 aria-labelledby="createBillingModalLabel" aria-hidden="true">
                 <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -994,36 +1094,35 @@
                                 </div>
                             </div>
                             <div class="modal-body billing-modal-body">
-                                <div class="billing-modal-summary">
-                                    <span class="billing-modal-summary-icon"><i class="bi bi-receipt"
-                                            aria-hidden="true"></i></span>
-                                    <div><strong>Monthly billing statement</strong>
-                                        <span>The room rent is automatically included from the selected tenant’s
-                                            room.</span>
-                                    </div>
-                                </div>
-                                <div class="billing-core-fields">
-                                    <label for="billing_date">Billing date<input class="form-control"
-                                            id="billing_date" name="billing_date" type="date"
-                                            value="{{ old('billing_date', now()->toDateString()) }}" required
-                                            data-billing-date></label>
+                                
+                                <div class="billing-core-fields billing-core-fields-single">
                                     <label for="billing_tenant_id">Tenant<select class="form-select"
                                             id="billing_tenant_id" name="tenant_id" required data-billing-tenant>
                                             <option value="">Choose a tenant...</option>
                                             @foreach ($tenants as $tenant)
                                                 <option value="{{ $tenant->tenant_id }}"
-                                                    data-billed-months='@json($billingMonthsByTenant->get($tenant->tenant_id, []))'
+                                                    data-pending-billing-dates='@json($pendingBillingCyclesByTenant->get($tenant->tenant_id, []))'
                                                     @selected((int) old('tenant_id') === $tenant->tenant_id)>{{ $tenant->tenant_name }} · Room
                                                     {{ $tenant->room_number }} ·
-                                                    ₱{{ number_format($tenant->rent_price, 2) }}</option>
+                                                    Rent ₱{{ number_format($tenant->rent_price, 2) }}</option>
                                             @endforeach
                                         </select></label>
+                                    <label for="billing_date">Billing month<select class="form-select @error('billing_date') is-invalid @enderror"
+                                            id="billing_date" name="billing_date" required data-billing-period
+                                        data-old-billing-date="{{ old('billing_date') }}"
+                                        data-old-billing-tenant="{{ old('tenant_id') }}" disabled>
+                                            <option value="">Choose a tenant first...</option>
+                                        </select>
+                                        @error('billing_date')
+                                            <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </label>
                                 </div>
                                 <small class="billing-form-message" data-billing-eligibility></small>
+                                
                                 <section class="billing-charge-section">
                                     <div class="billing-charge-heading">
-                                        <div><span>Additional charges</span><small>Enter 0 when there is no
-                                                charge.</small></div>
+                                        <div><span>Additional charges</span></div>
 
                                     </div>
                                     <div class="billing-charge-fields">

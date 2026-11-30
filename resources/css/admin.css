@@ -123,6 +123,69 @@
     object-fit: cover;
     width: 36px;
 }
+
+.maintenance-table {
+    min-width: 940px;
+}
+
+.maintenance-add-button {
+    align-items: center;
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-size: 0.72rem;
+    gap: 0.4rem;
+    height: auto;
+    padding: 8px 12px;
+    width: auto;
+    white-space: nowrap;
+}
+
+.directory-actions .maintenance-add-button {
+    height: auto;
+    min-width: max-content;
+    padding: 8px 12px;
+    width: auto;
+}
+
+.directory-actions .maintenance-add-button span {
+    display: inline;
+}
+
+.maintenance-panel-heading {
+    align-items: center;
+    gap: 18px;
+}
+
+.maintenance-directory-actions {
+    display: grid;
+    flex: 1 1 620px;
+    gap: 8px;
+    grid-template-columns: minmax(180px, 1fr) minmax(130px, 160px) max-content;
+    margin-left: auto;
+    max-width: 760px;
+    min-width: 0;
+}
+
+.maintenance-directory-actions .dashboard-search {
+    max-width: none;
+    min-height: 40px;
+    min-width: 0;
+}
+
+.maintenance-directory-actions .dashboard-search input {
+    min-width: 0;
+}
+
+.maintenance-directory-actions > .form-select,
+.maintenance-directory-actions > .maintenance-add-button {
+    height: 40px;
+    min-width: 0;
+}
+
+.maintenance-directory-actions > .maintenance-add-button {
+    justify-content: center;
+}
+
 .inquiry-actions-cell {
     text-align: center;
     vertical-align: middle;
@@ -672,6 +735,9 @@
 .trend-revenue-dot {
     color: var(--green);
 }
+.trend-net-revenue-dot {
+    color: #5f62d9;
+}
 .trend-tenant-dot {
     color: var(--blue);
 }
@@ -701,6 +767,10 @@
 .trend-line-revenue {
     stroke: var(--green);
 }
+.trend-line-net-revenue {
+    stroke: #5f62d9;
+    stroke-dasharray: 7 5;
+}
 .trend-line-tenants {
     stroke: var(--blue);
 }
@@ -720,6 +790,16 @@
 .trend-point-revenue:focus {
     outline: none;
     r: 7;
+    stroke: var(--dashboard-surface);
+    stroke-width: 3;
+}
+.trend-point-net-revenue {
+    cursor: help;
+    fill: #5f62d9;
+}
+.trend-point-net-revenue:focus {
+    outline: none;
+    r: 6;
     stroke: var(--dashboard-surface);
     stroke-width: 3;
 }
@@ -743,6 +823,12 @@
     stroke: var(--dashboard-surface);
     stroke-linejoin: round;
     stroke-width: 3px;
+}
+.trend-value-label-revenue {
+    fill: var(--green);
+}
+.trend-value-label-net {
+    fill: #5f62d9;
 }
 .trend-chart-card.is-animated .trend-line {
     animation: draw-trend-line 900ms ease-out forwards;
@@ -1073,6 +1159,11 @@
     font-weight: 700;
 }
 
+.revenue-month-filter {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
 .revenue-filter select {
     background: var(--dashboard-surface);
     border: 1px solid var(--dashboard-line);
@@ -1409,6 +1500,8 @@
 .admin-status-active,
 .admin-status-paid,
 .admin-status-resolved,
+.admin-status-completed,
+.admin-status-low,
 .admin-status-occupied {
     background: rgba(23, 107, 82, 0.12);
     color: var(--green);
@@ -1417,6 +1510,7 @@
 .admin-status-unpaid,
 .admin-status-partial,
 .admin-status-pending,
+.admin-status-medium,
 .admin-status-in-progress,
 .admin-status-vacant {
     background: rgba(242, 201, 76, 0.18);
@@ -1425,10 +1519,22 @@
 
 .admin-status-overdue,
 .admin-status-rejected,
+.admin-status-high,
+.admin-status-urgent,
 .admin-status-full,
 .admin-status-inactive {
     background: rgba(167, 98, 88, 0.14);
     color: var(--red);
+}
+
+.admin-status-scheduled {
+    background: rgba(66, 133, 244, 0.14);
+    color: #275a9e;
+}
+
+.admin-status-cancelled {
+    background: rgba(112, 122, 117, 0.14);
+    color: #4d5b54;
 }
 
 .overdue-reminder-button {
@@ -1600,7 +1706,30 @@
     }
 
     .directory-actions {
+        flex-wrap: wrap;
         margin-left: 0;
+        width: 100%;
+    }
+
+    .maintenance-panel-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .maintenance-directory-actions {
+        flex: 0 1 auto;
+        grid-template-columns: minmax(0, 1fr) max-content;
+        margin-left: 0;
+        max-width: none;
+        width: 100%;
+    }
+
+    .maintenance-directory-actions .dashboard-search {
+        grid-column: 1 / -1;
+    }
+
+    .maintenance-directory-actions > .form-select,
+    .maintenance-directory-actions > .maintenance-add-button {
         width: 100%;
     }
 
@@ -1650,6 +1779,10 @@
         flex-direction: column;
     }
 
+    .revenue-month-filter {
+        margin-left: 0;
+    }
+
     .revenue-page-heading .revenue-report-button {
         display: inline-flex !important;
         height: auto;
@@ -1678,6 +1811,11 @@
     .revenue-filter,
     .revenue-filter select {
         width: 100%;
+    }
+
+    .revenue-month-filter {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .annual-revenue-chart {

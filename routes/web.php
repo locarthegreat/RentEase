@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminBillingController;
 use App\Http\Controllers\AdminComplaintController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminMaintenanceController;
 use App\Http\Controllers\AdminManagementController;
 use App\Http\Controllers\AdminPasswordChangeController;
 use App\Http\Controllers\AdminRoomController;
@@ -70,6 +71,8 @@ Route::middleware('admin')->group(function () {
         ->name('admin.tenants.credentials-reminder');
     Route::post('/admin/billings', [AdminBillingController::class, 'store'])->name('admin.billings.store');
     Route::patch('/admin/complaints/{complaintId}/resolved', [AdminComplaintController::class, 'markResolved'])->whereNumber('complaintId')->name('admin.complaints.resolved');
+    Route::post('/admin/maintenance', [AdminMaintenanceController::class, 'store'])->name('admin.maintenance.store');
+    Route::patch('/admin/maintenance/{maintenanceId}', [AdminMaintenanceController::class, 'update'])->whereNumber('maintenanceId')->name('admin.maintenance.update');
     Route::post('/admin/billings/cash-payment', [AdminBillingController::class, 'recordCashPayment'])->name('admin.billings.cash-payment');
     Route::post('/admin/advance-payments', [AdminBillingController::class, 'storeAdvancePayment'])->name('admin.advance-payments.store');
     Route::post('/admin/billings/overdue-reminders', [AdminBillingController::class, 'sendAllOverdueReminders'])->name('admin.billings.overdue-reminders');

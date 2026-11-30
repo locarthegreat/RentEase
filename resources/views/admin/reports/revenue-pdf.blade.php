@@ -33,10 +33,63 @@
         <tr>
             <td>Bills with payment recorded this month<strong>{{ $payments_received->count() }}</strong></td>
             <td>Paid to date on those bills<strong>₱{{ number_format($payments_received_paid_to_date, 2) }}</strong></td>
-            <td></td>
+            <td>Total revenue collected this month<strong>₱{{ number_format($total_revenue, 2) }}</strong></td>
+        </tr>
+        <tr>
+            <td>Completed maintenance costs<strong>₱{{ number_format($maintenance_total, 2) }}</strong></td>
+            <td>Net revenue<strong>₱{{ number_format($net_revenue, 2) }}</strong></td>
+            <td>Completed maintenance jobs<strong>{{ $maintenance_records->count() }}</strong></td>
         </tr>
     </table>
-    <p class="note">The payments section includes bills whose latest recorded payment date is in {{ $month->format('F Y') }}, including older bills. The paid amount is the bill's cumulative paid-to-date balance, not necessarily the amount collected this month. The system does not retain a complete transaction history for all payment methods. Revenue is shown before expenses; expense records are not available in the system.</p>
+    <p class="note">Total revenue is the sum of payment transactions recorded during {{ $month->format('F Y') }}. Net revenue is total revenue less completed maintenance actual costs recorded during the month. “Paid to date” totals below reflect cumulative billing balances and may differ from transactions collected during this month.</p>
+
+    <h2>Revenue transactions recorded this month</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Tenant / room</th>
+                <th>Transaction</th>
+                <th class="right">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse ($revenue_transactions as $transaction)
+                <tr>
+                    <td>{{ \Carbon\Carbon::parse($transaction->transaction_date)->format('M j, Y') }}</td>
+                    <td>{{ $transaction->tenant_name ?: 'Tenant record unavailable' }}<br><span class="muted">{{ $transaction->room_number ? 'Room '.$transaction->room_number : '—' }}</span></td>
+                    <td>{{ $transaction->message ?: 'Payment recorded.' }}</td>
+                    <td class="right">₱{{ number_format($transaction->amount, 2) }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="4">No revenue transactions were recorded this month.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+
+    <h2>Completed maintenance this month</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Completed</th>
+                <th>Work</th>
+                <th>Tenant / room</th>
+                <th class="right">Actual cost</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse ($maintenance_records as $item)
+                <tr>
+                    <td>{{ \Carbon\Carbon::parse($item->effective_completed_at)->format('M j, Y') }}</td>
+                    <td>{{ $item->subject ?: ($item->admin_notes ?: 'Maintenance work') }}</td>
+                    <td>{{ $item->tenant_name ?: 'Property maintenance' }}<br><span class="muted">{{ $item->room_number ? 'Room '.$item->room_number : '—' }}</span></td>
+                    <td class="right">₱{{ number_format($item->actual_cost, 2) }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="4">No completed maintenance was recorded this month.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
 
     <h2>Billing status overview</h2>
     <table>

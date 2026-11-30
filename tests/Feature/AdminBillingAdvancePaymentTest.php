@@ -4,6 +4,8 @@ use App\Mail\AdvancePaymentMail;
 use App\Mail\BillingCreatedMail;
 use App\Mail\PaymentReceiptMail;
 use App\Models\Accounts;
+use App\Support\BillingCycleCalculator;
+use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -78,7 +80,7 @@ function createAdvanceBillingOwner(): Accounts
     ]);
 }
 
-function createAdvanceBillingTenant(float $rent = 5000): int
+function createAdvanceBillingTenant(float $rent = 5000, int $moveInDaysAgo = 30): int
 {
     $roomId = DB::table('rooms')->insertGetId([
         'room_number' => '101',
@@ -89,7 +91,7 @@ function createAdvanceBillingTenant(float $rent = 5000): int
         'tenant_name' => 'Advance Tenant',
         'tenant_email' => 'advance@example.test',
         'room_id' => $roomId,
-        'move_in_date' => '2026-01-01',
+        'move_in_date' => now()->subDays($moveInDaysAgo)->toDateString(),
         'status' => 'Active',
     ]);
 }
@@ -101,7 +103,7 @@ test('stores and emails the other charge description', function (): void {
 
     $this->actingAs($owner)->post(route('admin.billings.store'), [
         'tenant_id' => $tenantId,
-        'billing_date' => '2026-11-23',
+        'billing_date' => now()->toDateString(),
         'water_bill' => 100,
         'electricity_bill' => 200,
         'others' => 350,
@@ -111,11 +113,11 @@ test('stores and emails the other charge description', function (): void {
     $this->assertDatabaseHas('billings', [
         'tenant_id' => $tenantId,
         'others' => 350,
-        'others_description' => 'Replacement water valve and cleaning supplies',
+        'others_description' => 'Replacement Water Valve And Cleaning Supplies',
     ]);
 
     Mail::assertSent(BillingCreatedMail::class, function (BillingCreatedMail $mail): bool {
-        return $mail->billing['others_description'] === 'Replacement water valve and cleaning supplies';
+        return $mail->billing['others_description'] === 'Replacement Water Valve And Cleaning Supplies';
     });
 });
 
@@ -131,7 +133,7 @@ test('automatically applies partial advance credit and sends billing and receipt
 
     $this->actingAs($owner)->post(route('admin.billings.store'), [
         'tenant_id' => $tenantId,
-        'billing_date' => '2026-11-23',
+        'billing_date' => now()->toDateString(),
         'water_bill' => 100,
         'electricity_bill' => 200,
         'others' => 0,
@@ -156,6 +158,59 @@ test('automatically applies partial advance credit and sends billing and receipt
     Mail::assertSent(PaymentReceiptMail::class, 1);
 });
 
+test('creates one selected monthly billing and does not recreate billed months after move-in changes', function (): void {
+    Mail::fake();
+    $owner = createAdvanceBillingOwner();
+    $tenantId = createAdvanceBillingTenant(5000, 61);
+    $moveInDate = now()->subDays(61)->toDateString();
+    $billingDates = BillingCycleCalculator::missingDates($moveInDate, now(), []);
+    expect($billingDates)->toHaveCount(2);
+
+    $this->actingAs($owner)->post(route('admin.billings.store'), [
+        'tenant_id' => $tenantId,
+        'billing_date' => $billingDates[0],
+        'water_bill' => 100,
+        'electricity_bill' => 200,
+        'others' => 50,
+        'others_description' => 'Monthly utility charges',
+    ])->assertRedirect(route('admin.dashboard').'#billings')
+        ->assertSessionHas('success', 'Billing Created Successfully');
+
+    $this->actingAs($owner)->post(route('admin.billings.store'), [
+        'tenant_id' => $tenantId,
+        'billing_date' => $billingDates[1],
+        'water_bill' => 25,
+        'electricity_bill' => 50,
+        'others' => 75,
+        'others_description' => 'Second month charges',
+    ])->assertRedirect(route('admin.dashboard').'#billings')
+        ->assertSessionHas('success', 'Billing Created Successfully');
+
+    $billings = DB::table('billings')
+        ->where('tenant_id', $tenantId)
+        ->orderBy('billing_date')
+        ->get();
+
+    expect($billings)->toHaveCount(2)
+        ->and($billings->pluck('billing_date')->all())->toBe($billingDates)
+        ->and($billings->pluck('water_bill')->map(fn ($amount): float => (float) $amount)->all())->toBe([100.0, 25.0])
+        ->and($billings->pluck('electricity_bill')->map(fn ($amount): float => (float) $amount)->all())->toBe([200.0, 50.0])
+        ->and($billings->pluck('others')->map(fn ($amount): float => (float) $amount)->all())->toBe([50.0, 75.0]);
+
+    $adjustedMoveInDate = Carbon::parse($billingDates[0])->startOfMonth()->subDays(30)->toDateString();
+    DB::table('tenants')->where('tenant_id', $tenantId)->update(['move_in_date' => $adjustedMoveInDate]);
+    $this->actingAs($owner)->post(route('admin.billings.store'), [
+        'tenant_id' => $tenantId,
+        'billing_date' => $billingDates[0],
+        'water_bill' => 0,
+        'electricity_bill' => 0,
+        'others' => 0,
+    ])->assertSessionHasErrors('billing_date');
+
+    expect(DB::table('billings')->where('tenant_id', $tenantId)->count())->toBe(2);
+    Mail::assertSent(BillingCreatedMail::class, 2);
+});
+
 test('automatically applies full advance credit and keeps the remaining credit', function (): void {
     Mail::fake();
     $owner = createAdvanceBillingOwner();
@@ -168,7 +223,7 @@ test('automatically applies full advance credit and keeps the remaining credit',
 
     $this->actingAs($owner)->post(route('admin.billings.store'), [
         'tenant_id' => $tenantId,
-        'billing_date' => '2026-11-23',
+        'billing_date' => now()->toDateString(),
         'water_bill' => 100,
         'electricity_bill' => 200,
         'others' => 0,

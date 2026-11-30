@@ -64,6 +64,7 @@ beforeEach(function (): void {
         $table->decimal('water_bill', 10, 2)->default(0);
         $table->decimal('electricity_bill', 10, 2)->default(0);
         $table->decimal('others', 10, 2)->default(0);
+        $table->text('others_description')->nullable();
         $table->decimal('amount_paid', 10, 2)->default(0);
         $table->date('last_pay_date')->nullable();
         $table->string('status')->nullable();
@@ -167,6 +168,97 @@ test('shows tenants with uppercase statuses in the owner directories', function 
         ->assertSee('data-room-gender=""', false)
         ->assertSee('Partial payment received through cash.')
         ->assertSee('₱1,500.00');
+});
+
+test('shows month-filtered tenants to bill and net revenue labels on the dashboard', function (): void {
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+    $roomId = DB::table('rooms')->insertGetId([
+        'room_number' => '103',
+        'building_number' => 'A',
+        'building_address' => '1 Main Street',
+        'gender_allowed' => 'Any',
+        'tenants_count' => 3,
+        'maximum_tenants' => 4,
+        'availability_status' => 'OCCUPIED',
+        'rent_price' => 5000,
+    ]);
+    $today = now()->startOfDay();
+    $createTenant = fn (string $name, string $status, string $moveInDate): int => DB::table('tenants')->insertGetId([
+        'tenant_name' => $name,
+        'tenant_age' => 25,
+        'tenant_address' => '1 Main Street',
+        'tenant_email' => strtolower(str_replace(' ', '.', $name)).'@example.test',
+        'tenant_number' => '555-0101',
+        'tenant_gender' => 'Female',
+        'room_id' => $roomId,
+        'move_in_date' => $moveInDate,
+        'status' => $status,
+    ]);
+    $createTenant('Missing Bills Tenant', 'Active', $today->copy()->subDays(61)->toDateString());
+    $billedTenantId = $createTenant('Already Billed Tenant', 'Active', $today->copy()->subDays(30)->toDateString());
+    $createTenant('Inactive Tenant', 'Inactive', $today->copy()->subDays(61)->toDateString());
+    DB::table('billings')->insert([
+        'tenant_id' => $billedTenantId,
+        'room_id' => $roomId,
+        'billing_date' => $today->toDateString(),
+        'rent_amount' => 5000,
+        'water_bill' => 0,
+        'electricity_bill' => 0,
+        'others' => 0,
+        'others_description' => null,
+        'amount_paid' => 0,
+        'status' => 'unpaid',
+    ]);
+    DB::table('transaction_log')->insert([
+        [
+            'tenant_id' => $billedTenantId,
+            'billing_id' => null,
+            'amount' => 200,
+            'transaction_date' => '2026-10-12 10:00:00',
+            'message' => 'October rent payment',
+        ],
+        [
+            'tenant_id' => $billedTenantId,
+            'billing_id' => null,
+            'amount' => 300,
+            'transaction_date' => '2026-11-12 10:00:00',
+            'message' => 'November rent payment',
+        ],
+    ]);
+
+    $latestMissingBillingDate = $today->copy()->subDays(31);
+    $this->actingAs($owner)
+        ->get(route('admin.dashboard', [
+            'dashboard_month' => $latestMissingBillingDate->month,
+            'dashboard_year' => $latestMissingBillingDate->year,
+        ]))
+        ->assertOk()
+        ->assertSee('aria-label="Show 1 tenant to bill for '.$latestMissingBillingDate->format('F Y').'"', false)
+        ->assertSee('1 outstanding billing month')
+        ->assertSee('Missing Bills Tenant')
+        ->assertSee($latestMissingBillingDate->format('F j, Y'))
+        ->assertSee('Tenants to bill - '.$latestMissingBillingDate->format('F Y'))
+        ->assertSee('class="trend-value-label trend-value-label-net"', false);
+
+    $this->actingAs($owner)
+        ->get(route('admin.dashboard', [
+            'dashboard_month' => $latestMissingBillingDate->month,
+            'dashboard_year' => $latestMissingBillingDate->year,
+            'revenue_month' => 10,
+            'revenue_year' => 2026,
+        ]))
+        ->assertOk()
+        ->assertSee('Collected in October 2026')
+        ->assertSee('₱200.00')
+        ->assertSee('0 completed in October 2026')
+        ->assertSee('Total revenue less maintenance costs in October 2026')
+        ->assertDontSee('All-time net:')
+        ->assertDontSee('Pending:');
 });
 
 test('duplicate tenant email validation keeps the add modal open and highlights the email', function (): void {

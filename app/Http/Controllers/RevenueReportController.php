@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class RevenueReportController extends Controller
 {
@@ -22,6 +23,13 @@ class RevenueReportController extends Controller
             'billing_statuses' => $report['billing_statuses'],
             'payments_received_count' => $report['payments_received']->count(),
             'payments_received_paid_to_date' => number_format($report['payments_received_paid_to_date'], 2),
+            'revenue_transactions' => $report['revenue_transactions']->map(fn (object $transaction): array => [
+                'transaction_date' => Carbon::parse($transaction->transaction_date)->format('M j, Y'),
+                'tenant_name' => $transaction->tenant_name ?: 'Tenant record unavailable',
+                'room_number' => $transaction->room_number,
+                'amount' => number_format((float) $transaction->amount, 2),
+                'message' => $transaction->message,
+            ]),
             'payments_received_details' => $report['payments_received']->map(fn (object $billing): array => [
                 'billing_date' => $billing->billing_date,
                 'payment_date' => $billing->last_pay_date,
@@ -39,6 +47,17 @@ class RevenueReportController extends Controller
             'billed_total' => number_format($report['billed_total'], 2),
             'paid_total' => number_format($report['paid_total'], 2),
             'outstanding_total' => number_format($report['outstanding_total'], 2),
+            'total_revenue' => number_format($report['total_revenue'], 2),
+            'maintenance_total' => number_format($report['maintenance_total'], 2),
+            'maintenance_count' => $report['maintenance_records']->count(),
+            'maintenance_details' => $report['maintenance_records']->map(fn (object $item): array => [
+                'completed_date' => Carbon::parse($item->effective_completed_at)->format('M j, Y'),
+                'description' => $item->subject ?: ($item->admin_notes ?: 'Maintenance work'),
+                'tenant_name' => $item->tenant_name ?: 'Property maintenance',
+                'room_number' => $item->room_number,
+                'actual_cost' => number_format((float) $item->actual_cost, 2),
+            ]),
+            'net_revenue' => number_format($report['net_revenue'], 2),
             'charge_totals' => collect($report['charge_totals'])
                 ->map(fn (float $total): string => number_format($total, 2)),
             'collection_rate' => $report['collection_rate'] === null ? null : number_format($report['collection_rate'], 1),
@@ -97,6 +116,35 @@ class RevenueReportController extends Controller
         });
         $monthStart = $date->copy()->startOfMonth();
         $monthEnd = $date->copy()->endOfMonth();
+        $revenueTransactions = DB::table('transaction_log')
+            ->leftJoin('tenants', 'tenants.tenant_id', '=', 'transaction_log.tenant_id')
+            ->leftJoin('rooms', 'rooms.room_id', '=', 'tenants.room_id')
+            ->select('transaction_log.*', 'tenants.tenant_name', 'rooms.room_number')
+            ->whereNotNull('transaction_date')
+            ->whereBetween('transaction_log.transaction_date', [$monthStart->startOfDay(), $monthEnd->copy()->endOfDay()])
+            ->orderBy('transaction_log.transaction_date')
+            ->orderBy('transaction_log.t_id')
+            ->get();
+        $totalRevenue = (float) $revenueTransactions->sum('amount');
+        $maintenanceRecords = Schema::hasTable('maintenance')
+            ? DB::table('maintenance')
+                ->leftJoin('complaints', 'complaints.complaint_id', '=', 'maintenance.complaint_id')
+                ->leftJoin('tenants', 'tenants.tenant_id', '=', 'complaints.tenant_id')
+                ->leftJoin('rooms', 'rooms.room_id', '=', 'tenants.room_id')
+                ->select('maintenance.*', 'complaints.subject', 'tenants.tenant_name', 'rooms.room_number')
+                ->where('maintenance.maintenance_status', 'completed')
+                ->get()
+                ->map(function (object $item): object {
+                    $item->effective_completed_at = $item->completed_at ?: ($item->updated_at ?: $item->created_at);
+
+                    return $item;
+                })
+                ->filter(fn (object $item): bool => $item->effective_completed_at !== null
+                    && Carbon::parse($item->effective_completed_at)->betweenIncluded($monthStart, $monthEnd))
+                ->values()
+            : collect();
+        $maintenanceTotal = (float) $maintenanceRecords->sum('actual_cost');
+        $netRevenue = $totalRevenue - $maintenanceTotal;
         $paymentsReceived = DB::table('billings')
             ->leftJoin('tenants', 'tenants.tenant_id', '=', 'billings.tenant_id')
             ->leftJoin('rooms', 'rooms.room_id', '=', 'billings.room_id')
@@ -161,6 +209,11 @@ class RevenueReportController extends Controller
             'billings' => $billings,
             'payments_received' => $paymentsReceived,
             'payments_received_paid_to_date' => (float) $paymentsReceived->sum('amount_paid'),
+            'revenue_transactions' => $revenueTransactions,
+            'total_revenue' => $totalRevenue,
+            'maintenance_records' => $maintenanceRecords,
+            'maintenance_total' => $maintenanceTotal,
+            'net_revenue' => $netRevenue,
             'billed_total' => $billedTotal,
             'paid_total' => $paidTotal,
             'outstanding_total' => $outstandingTotal,

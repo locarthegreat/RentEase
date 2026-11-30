@@ -159,19 +159,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const dashboardLinks = document.querySelectorAll('[data-dashboard-target]');
-    const dashboardViews = document.querySelectorAll('[data-dashboard-view]');
-    const upcomingBillingDialog = document.getElementById('upcomingBillingDialog');
-    document.querySelector('[data-upcoming-billing-trigger]')?.addEventListener('click', () => {
-        upcomingBillingDialog?.showModal();
-    });
-    upcomingBillingDialog?.querySelector('[data-upcoming-billing-close]')?.addEventListener('click', () => {
-        upcomingBillingDialog.close();
-    });
+    const getDashboardViews = () => document.querySelectorAll('[data-dashboard-view]');
     const addTenantAction = document.querySelector('[data-add-tenant-action]');
     const addAdminAction = document.querySelector('[data-add-admin-action]');
     const trendCharts = document.querySelectorAll('[data-trend-chart]');
     const occupancyCharts = document.querySelectorAll('[data-occupancy-chart]');
     const reportMonth = document.getElementById('report_month');
+    const reportForm = document.getElementById('revenueReportForm');
     const reportPreview = document.querySelector('[data-report-preview]');
     const reportMessage = document.querySelector('[data-report-message]');
     const reportDownload = document.querySelector('[data-report-download]');
@@ -322,15 +316,89 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    const inquiryFilterForm = document.querySelector('.inquiry-filter-form');
     let inquirySearchTimer;
-    inquiryFilterForm?.addEventListener('submit', () => {
-        const inquiryUrl = new URL(inquiryFilterForm.action, window.location.origin);
-        inquiryUrl.hash = 'inquiries';
-        inquiryFilterForm.action = inquiryUrl.toString();
-    });
-    inquiryFilterForm?.querySelectorAll('select').forEach((select) => {
-        select.addEventListener('change', () => inquiryFilterForm.submit());
+    let inquiryRequestController = null;
+
+    const loadInquiries = async (url) => {
+        inquiryRequestController?.abort();
+        inquiryRequestController = new AbortController();
+        const inquirySection = document.querySelector('[data-dashboard-view="inquiries"]');
+        inquirySection?.setAttribute('aria-busy', 'true');
+
+        try {
+            const response = await fetch(url, {
+                headers: {
+                    Accept: 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                signal: inquiryRequestController.signal,
+            });
+
+            if (!response.ok) {
+                throw new Error('Unable to filter inquiries.');
+            }
+
+            const documentHtml = await response.text();
+            const nextDocument = new DOMParser().parseFromString(documentHtml, 'text/html');
+            const nextSection = nextDocument.querySelector('[data-dashboard-view="inquiries"]');
+            const currentSection = document.querySelector('[data-dashboard-view="inquiries"]');
+
+            if (nextSection && currentSection) {
+                nextSection.hidden = currentSection.hidden;
+                const nextModals = [...nextDocument.querySelectorAll('.inquiry-detail-modal')];
+                document.querySelectorAll('.inquiry-detail-modal').forEach((modal) => modal.remove());
+                currentSection.replaceWith(nextSection);
+                nextModals.forEach((modal) => document.body.append(modal));
+                setupInquiryFilterListeners();
+            }
+
+            const browserUrl = new URL(url, window.location.origin);
+            browserUrl.hash = window.location.hash || 'inquiries';
+            window.history.replaceState({}, '', `${browserUrl.pathname}${browserUrl.search}${browserUrl.hash}`);
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error(error);
+            }
+        } finally {
+            document.querySelector('[data-dashboard-view="inquiries"]')?.removeAttribute('aria-busy');
+        }
+    };
+
+    function setupInquiryFilterListeners() {
+        const inquiryFilterForm = document.querySelector('.inquiry-filter-form');
+        const inquirySearchInput = inquiryFilterForm?.querySelector('[name="inquiry_search"]');
+        if (!inquiryFilterForm) {
+            return;
+        }
+
+        inquiryFilterForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const inquiryUrl = new URL(inquiryFilterForm.action, window.location.origin);
+            inquiryUrl.search = new URLSearchParams(new FormData(inquiryFilterForm)).toString();
+            inquiryUrl.hash = 'inquiries';
+            loadInquiries(inquiryUrl);
+        });
+
+        inquiryFilterForm.querySelectorAll('select').forEach((select) => {
+            select.addEventListener('change', () => inquiryFilterForm.requestSubmit());
+        });
+
+        inquirySearchInput?.addEventListener('input', () => {
+            window.clearTimeout(inquirySearchTimer);
+            inquirySearchTimer = window.setTimeout(() => inquiryFilterForm.requestSubmit(), 300);
+        });
+    }
+
+    setupInquiryFilterListeners();
+
+    document.addEventListener('click', (event) => {
+        const paginationLink = event.target.closest('.inquiry-pagination a');
+        if (!paginationLink) {
+            return;
+        }
+
+        event.preventDefault();
+        loadInquiries(paginationLink.href);
     });
     document.querySelectorAll('[data-table-search], [data-list-search]').forEach((input) => {
         const searchableContainer = document.getElementById(input.dataset.tableSearch || input.dataset.listSearch);
@@ -379,44 +447,88 @@ document.addEventListener('DOMContentLoaded', () => {
     paidHistorySearch?.addEventListener('input', filterPaidHistory);
     paidHistoryMonth?.addEventListener('change', filterPaidHistory);
 
-    const billingDate = document.querySelector('.billing-modal [data-billing-date]');
     const billingTenant = document.querySelector('.billing-modal [data-billing-tenant]');
+    const billingPeriod = document.querySelector('.billing-modal [data-billing-period]');
     const billingEligibility = document.querySelector('.billing-modal [data-billing-eligibility]');
 
     const updateBillingTenants = () => {
-        if (!billingDate || !billingTenant) {
+        if (!billingTenant) {
             return;
         }
 
-        const selectedMonth = billingDate.value.slice(0, 7);
         let eligibleCount = 0;
-        let billedCount = 0;
+        let dueMonthCount = 0;
 
         [...billingTenant.options].slice(1).forEach((option) => {
-            const billedMonths = JSON.parse(option.dataset.billedMonths || '[]');
-            const hasBillingForMonth = billedMonths.includes(selectedMonth);
-            option.hidden = hasBillingForMonth;
-            option.disabled = hasBillingForMonth;
-            eligibleCount += Number(!hasBillingForMonth);
-            billedCount += Number(hasBillingForMonth);
+            const pendingBillingDates = JSON.parse(option.dataset.pendingBillingDates || '[]');
+            const hasPendingMonths = pendingBillingDates.length > 0;
+            option.hidden = !hasPendingMonths;
+            option.disabled = !hasPendingMonths;
+            eligibleCount += Number(hasPendingMonths);
+            dueMonthCount += pendingBillingDates.length;
         });
 
         if (billingTenant.selectedOptions[0]?.disabled) {
             billingTenant.value = '';
         }
 
-        if (billingEligibility) {
-            billingEligibility.textContent = eligibleCount
-                ? `${eligibleCount} active tenant${eligibleCount === 1 ? '' : 's'} can be billed this month.`
-                : 'There are no active tenants to bill.';
+        const selectedOption = billingTenant.selectedOptions[0];
+        const pendingBillingDates = selectedOption?.value
+            ? JSON.parse(selectedOption.dataset.pendingBillingDates || '[]')
+            : [];
+        const previousBillingDate = billingPeriod?.value || (
+            billingTenant.value === billingPeriod?.dataset.oldBillingTenant
+                ? billingPeriod.dataset.oldBillingDate
+                : ''
+        );
+
+        if (billingPeriod) {
+            const placeholder = new Option(
+                selectedOption?.value ? 'Choose a billing month...' : 'Choose a tenant first...',
+                '',
+            );
+            billingPeriod.replaceChildren(placeholder);
+
+            pendingBillingDates.forEach((date) => {
+                const dueDate = new Date(`${date}T00:00:00`);
+                const month = new Intl.DateTimeFormat('en-PH', {
+                    month: 'long',
+                    year: 'numeric',
+                }).format(dueDate);
+                const dueDateLabel = new Intl.DateTimeFormat('en-PH', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                }).format(dueDate);
+                const option = new Option(`${month} · Due ${dueDateLabel}`, date);
+                option.dataset.monthLabel = month;
+                billingPeriod.add(option);
+            });
+
+            billingPeriod.disabled = !selectedOption?.value || pendingBillingDates.length === 0;
+            if (pendingBillingDates.includes(previousBillingDate)) {
+                billingPeriod.value = previousBillingDate;
+            }
         }
 
-        if (billingEligibility && billedCount > 0 && eligibleCount === 0) {
-            billingEligibility.textContent = 'All active tenants already have a billing for this month.';
+        if (!billingEligibility) {
+            return;
+        }
+
+        if (selectedOption?.value && billingPeriod?.value) {
+            const month = billingPeriod.selectedOptions[0]?.dataset.monthLabel || '';
+            billingEligibility.textContent = `${month} bill selected for ${selectedOption.textContent.replace(/\s+/g, ' ').trim()}. Additional charges apply only to this month.`;
+        } else if (selectedOption?.value) {
+            billingEligibility.textContent = `${pendingBillingDates.length} billing month${pendingBillingDates.length === 1 ? '' : 's'} available. Choose the month to bill.`;
+        } else if (eligibleCount > 0) {
+            billingEligibility.textContent = `${eligibleCount} active tenant${eligibleCount === 1 ? '' : 's'} have ${dueMonthCount} unbilled month${dueMonthCount === 1 ? '' : 's'}. Select a tenant and billing month.`;
+        } else {
+            billingEligibility.textContent = 'There are no outstanding monthly bills for active tenants.';
         }
     };
 
-    billingDate?.addEventListener('change', updateBillingTenants);
+    billingTenant?.addEventListener('change', updateBillingTenants);
+    billingPeriod?.addEventListener('change', updateBillingTenants);
     updateBillingTenants();
 
     document.querySelectorAll('[data-billing-form]').forEach((form) => {
@@ -431,8 +543,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             window.Swal?.fire({
-                title: 'Sending billing email…',
-                text: 'Please wait while we notify the tenant and create the billing record.',
+                title: 'Creating billing statements…',
+                text: 'Please wait while we create the selected billing month and email the tenant.',
                 allowEscapeKey: false,
                 allowOutsideClick: false,
                 didOpen: () => window.Swal.showLoading(),
@@ -500,12 +612,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
-    if (!dashboardLinks.length || !dashboardViews.length) {
+    if (!dashboardLinks.length || !getDashboardViews().length) {
         return;
     }
 
     const showDashboardView = (target) => {
-        dashboardViews.forEach((view) => {
+        getDashboardViews().forEach((view) => {
             view.hidden = view.dataset.dashboardView !== target;
         });
 
@@ -562,18 +674,47 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const loadReportPreview = async () => {
-        if (!reportMonth?.value || !reportPreview || !reportMessage || !reportDownload) return;
+        if (!reportMonth?.value || !reportForm || !reportPreview || !reportMessage || !reportDownload) return;
 
         reportDownload.disabled = true;
         reportPreview.hidden = true;
         reportMessage.textContent = 'Loading report preview…';
 
+        const previewUrl = new URL(reportForm.dataset.previewUrl, window.location.origin);
+        previewUrl.searchParams.set('month', reportMonth.value);
+
+        let response;
         try {
-            const response = await fetch(`/admin/revenue-report/preview?month=${encodeURIComponent(reportMonth.value)}`, { headers: { Accept: 'application/json' } });
-            if (!response.ok) throw new Error('Unable to load report preview.');
+            response = await fetch(previewUrl, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+        } catch (error) {
+            console.error('Revenue report preview request failed.', error);
+            reportMessage.textContent = 'Unable to reach the report preview service. Check your connection and try again.';
+            return;
+        }
+
+        if (!response.ok) {
+            console.error(`Revenue report preview returned HTTP ${response.status}.`);
+            reportMessage.textContent = `Unable to load the report preview (HTTP ${response.status}). Please try again.`;
+            return;
+        }
+
+        try {
             const report = await response.json();
+            if (!report || typeof report.month !== 'string' || !Array.isArray(report.revenue_transactions)
+                || !Array.isArray(report.maintenance_details)) {
+                throw new Error('The report preview response is missing required data.');
+            }
             document.querySelector('[data-report-month]').textContent = report.month;
             document.querySelector('[data-report-count]').textContent = report.billing_count;
+            document.querySelector('[data-report-total-revenue]').textContent = report.total_revenue;
+            document.querySelector('[data-report-maintenance-total]').textContent = report.maintenance_total;
+            document.querySelector('[data-report-net-revenue]').textContent = report.net_revenue;
+            document.querySelector('[data-report-maintenance-count]').textContent = report.maintenance_count;
             document.querySelector('[data-report-payments-received-count]').textContent = report.payments_received_count;
             document.querySelector('[data-report-payments-received-total]').textContent = report.payments_received_paid_to_date;
             document.querySelector('[data-report-billed]').textContent = report.billed_total;
@@ -586,6 +727,56 @@ document.addEventListener('DOMContentLoaded', () => {
             document.querySelector('[data-report-tenants-inactivated]').textContent = report.tenants_inactivated;
             document.querySelector('[data-report-status-summary]').textContent = `Billing status: ${Object.values(report.billing_statuses).map((status) => `${status.label} ${status.count}`).join(' · ')}`;
             document.querySelector('[data-report-charge-breakdown]').textContent = `Charges: Rent ₱${report.charge_totals.rent} · Water ₱${report.charge_totals.water} · Electricity ₱${report.charge_totals.electricity} · Other ₱${report.charge_totals.other}`;
+            const revenueTransactionsBody = document.querySelector('[data-report-revenue-transactions]');
+            revenueTransactionsBody.replaceChildren();
+            if (!report.revenue_transactions.length) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.colSpan = 4;
+                cell.textContent = 'No revenue transactions were recorded this month.';
+                row.append(cell);
+                revenueTransactionsBody.append(row);
+            } else {
+                report.revenue_transactions.forEach((transaction) => {
+                    const row = document.createElement('tr');
+                    [
+                        transaction.transaction_date,
+                        `${transaction.tenant_name}${transaction.room_number ? ` · Room ${transaction.room_number}` : ''}`,
+                        transaction.message || 'Payment recorded.',
+                        `₱${transaction.amount}`,
+                    ].forEach((value) => {
+                        const cell = document.createElement('td');
+                        cell.textContent = value;
+                        row.append(cell);
+                    });
+                    revenueTransactionsBody.append(row);
+                });
+            }
+            const maintenanceBody = document.querySelector('[data-report-maintenance]');
+            maintenanceBody.replaceChildren();
+            if (!report.maintenance_details.length) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.colSpan = 4;
+                cell.textContent = 'No completed maintenance this month.';
+                row.append(cell);
+                maintenanceBody.append(row);
+            } else {
+                report.maintenance_details.forEach((item) => {
+                    const row = document.createElement('tr');
+                    [
+                        item.completed_date,
+                        item.description,
+                        `${item.tenant_name}${item.room_number ? ` · Room ${item.room_number}` : ''}`,
+                        `₱${item.actual_cost}`,
+                    ].forEach((value) => {
+                        const cell = document.createElement('td');
+                        cell.textContent = value;
+                        row.append(cell);
+                    });
+                    maintenanceBody.append(row);
+                });
+            }
             const renderTenantRows = (selector, tenants, emptyMessage) => {
                 const body = document.querySelector(selector);
                 body.replaceChildren();
@@ -639,8 +830,9 @@ document.addEventListener('DOMContentLoaded', () => {
             reportPreview.hidden = false;
             reportMessage.textContent = 'Preview ready. Download creates your PDF report.';
             reportDownload.disabled = false;
-        } catch {
-            reportMessage.textContent = 'Unable to load the report preview. Please try again.';
+        } catch (error) {
+            console.error('Unable to render revenue report preview.', error);
+            reportMessage.textContent = 'The report preview response was invalid. Please refresh the page and try again.';
         }
     };
 
