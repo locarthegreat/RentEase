@@ -1,1 +1,0 @@
-import"./app-BVjOq24y.js";document.addEventListener(`DOMContentLoaded`,()=>{let e=document.querySelector(`[data-inquiry-form]`);if(!e)return;let t=e.querySelector(`[data-inquiry-submit]`);e.addEventListener(`submit`,()=>{t.disabled=!0,t.textContent=`Submitting...`})});

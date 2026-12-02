@@ -99,9 +99,11 @@ beforeEach(function (): void {
         $table->increments('t_id');
         $table->unsignedInteger('tenant_id')->nullable();
         $table->unsignedInteger('billing_id')->nullable();
+        $table->integer('advance_payment_id')->nullable();
         $table->decimal('amount', 10, 2)->nullable();
         $table->dateTime('transaction_date')->nullable();
         $table->text('message')->nullable();
+        $table->string('reference_number')->nullable();
     });
 
     DB::connection()->getPdo()->sqliteCreateFunction(
@@ -168,6 +170,58 @@ test('shows tenants with uppercase statuses in the owner directories', function 
         ->assertSee('data-room-gender=""', false)
         ->assertSee('Partial payment received through cash.')
         ->assertSee('₱1,500.00');
+});
+
+test('hides zero-value advance payments from the dashboard table', function (): void {
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+    $roomId = DB::table('rooms')->insertGetId([
+        'room_number' => '101',
+        'building_number' => 'A',
+        'building_address' => '1 Main Street',
+        'gender_allowed' => 'Any',
+        'tenants_count' => 1,
+        'maximum_tenants' => 2,
+        'availability_status' => 'OCCUPIED',
+        'rent_price' => 5000,
+    ]);
+    $tenantId = DB::table('tenants')->insertGetId([
+        'tenant_name' => 'Advance Payment Tenant',
+        'tenant_age' => 25,
+        'tenant_address' => '1 Main Street',
+        'tenant_email' => 'advance@example.test',
+        'tenant_number' => '555-0101',
+        'tenant_gender' => 'Female',
+        'room_id' => $roomId,
+        'move_in_date' => '2026-11-01',
+        'status' => 'ACTIVE',
+    ]);
+    DB::table('advance_payments')->insert([
+        [
+            'tenant_id' => $tenantId,
+            'amount' => 0,
+            'payment_date' => '2026-11-01',
+        ],
+        [
+            'tenant_id' => $tenantId,
+            'amount' => 1250,
+            'payment_date' => '2026-11-02',
+        ],
+    ]);
+    $positivePaymentId = DB::table('advance_payments')
+        ->where('amount', '>', 0)
+        ->value('advance_payment_id');
+
+    $this->actingAs($owner)
+        ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertViewHas('advancePayments', fn ($payments): bool => $payments
+            ->pluck('advance_payment_id')
+            ->all() === [$positivePaymentId]);
 });
 
 test('shows month-filtered tenants to bill and net revenue labels on the dashboard', function (): void {
@@ -259,6 +313,187 @@ test('shows month-filtered tenants to bill and net revenue labels on the dashboa
         ->assertSee('Total revenue less maintenance costs in October 2026')
         ->assertDontSee('All-time net:')
         ->assertDontSee('Pending:');
+});
+
+test('revenue graphs include advance credit applied to bills but exclude unused deposits', function (): void {
+    if (! Schema::hasTable('transaction_log_advance_payment_allocations')) {
+        Schema::create('transaction_log_advance_payment_allocations', function (Blueprint $table): void {
+            $table->unsignedInteger('t_id');
+            $table->unsignedInteger('advance_payment_id');
+            $table->decimal('amount', 10, 2);
+            $table->primary(['t_id', 'advance_payment_id']);
+        });
+    }
+
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+    $roomId = DB::table('rooms')->insertGetId([
+        'room_number' => '104',
+        'building_number' => 'A',
+        'building_address' => '1 Main Street',
+        'gender_allowed' => 'Any',
+        'tenants_count' => 1,
+        'maximum_tenants' => 2,
+        'availability_status' => 'OCCUPIED',
+        'rent_price' => 5000,
+    ]);
+    $tenantId = DB::table('tenants')->insertGetId([
+        'tenant_name' => 'Revenue Chart Tenant',
+        'tenant_age' => 25,
+        'tenant_address' => '1 Main Street',
+        'tenant_email' => 'revenue-chart@example.test',
+        'tenant_number' => '555-0104',
+        'tenant_gender' => 'Female',
+        'room_id' => $roomId,
+        'move_in_date' => '2026-01-01',
+        'status' => 'Active',
+    ]);
+    DB::table('billings')->insert([
+        'tenant_id' => $tenantId,
+        'room_id' => $roomId,
+        'billing_date' => '2026-10-01',
+        'rent_amount' => 5000,
+        'amount_paid' => 4300,
+        'last_pay_date' => '2026-11-15',
+        'status' => 'partial',
+    ]);
+    $advancePaymentIds = [];
+    foreach ([500, 900, 800] as $advanceAmount) {
+        $advancePaymentIds[] = DB::table('advance_payments')->insertGetId([
+            'tenant_id' => $tenantId,
+            'amount' => $advanceAmount,
+            'payment_date' => '2026-10-01',
+        ]);
+    }
+    DB::table('transaction_log')->insertGetId([
+        'tenant_id' => $tenantId,
+        'billing_id' => 1,
+        'amount' => 1000,
+        'transaction_date' => '2026-10-15 10:00:00',
+        'message' => 'October partial payment',
+    ]);
+    $combinedPaymentId = DB::table('transaction_log')->insertGetId([
+        'tenant_id' => $tenantId,
+        'billing_id' => 1,
+        'advance_payment_id' => $advancePaymentIds[0],
+        'amount' => 2500,
+        'transaction_date' => '2026-11-15 10:00:00',
+        'message' => 'Cash and advance payment',
+    ]);
+    DB::table('transaction_log')->insert([
+        [
+            'tenant_id' => $tenantId,
+            'billing_id' => null,
+            'advance_payment_id' => $advancePaymentIds[1],
+            'amount' => 900,
+            'transaction_date' => '2026-10-10 10:00:00',
+            'message' => 'Advance payment received.',
+        ],
+        [
+            'tenant_id' => $tenantId,
+            'billing_id' => 1,
+            'advance_payment_id' => $advancePaymentIds[2],
+            'amount' => 800,
+            'transaction_date' => '2026-10-12 10:00:00',
+            'message' => 'Full payment received through advance payment.',
+        ],
+    ]);
+    DB::table('transaction_log_advance_payment_allocations')->insert([
+        't_id' => $combinedPaymentId,
+        'advance_payment_id' => $advancePaymentIds[0],
+        'amount' => 500,
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('admin.dashboard', ['revenue_year' => 2026]))
+        ->assertOk()
+        ->assertViewHas('selectedYearMonthlyRevenue', function ($months): bool {
+            $amounts = $months->keyBy('label')->map(fn (array $month): float => $month['amount']);
+
+            return $amounts['Oct'] === 1800.0 && $amounts['Nov'] === 2500.0;
+        })
+        ->assertViewHas('monthlyRevenue', function ($months): bool {
+            $amounts = $months->keyBy('label')->map(fn (array $month): float => $month['amount']);
+
+            return $amounts['Oct'] === 1800.0 && $amounts['Nov'] === 2500.0;
+        })
+        ->assertViewHas('paidTotal', 4300.0)
+        ->assertSee('₱1,800.00')
+        ->assertSee('₱2,500.00');
+});
+
+test('renders maintenance with the current table columns', function (): void {
+    Schema::create('maintenance', function (Blueprint $table): void {
+        $table->increments('maintenance_id');
+        $table->unsignedInteger('complaint_id')->nullable();
+        $table->string('maintenance_status');
+        $table->dateTime('scheduled_at')->nullable();
+        $table->dateTime('started_at')->nullable();
+        $table->dateTime('completed_at')->nullable();
+        $table->decimal('actual_cost', 10, 2)->default(0);
+        $table->text('admin_notes')->nullable();
+        $table->timestamps();
+    });
+
+    DB::table('maintenance')->insert([
+        'complaint_id' => null,
+        'maintenance_status' => 'pending',
+        'actual_cost' => 0,
+        'admin_notes' => 'HVAC inspection',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $tenantId = DB::table('tenants')->insertGetId([
+        'tenant_name' => 'Maintenance Test Tenant',
+        'tenant_age' => 25,
+        'tenant_address' => '1 Main Street',
+        'tenant_email' => 'maintenance-tenant@example.test',
+        'tenant_number' => '555-0101',
+        'tenant_gender' => 'Female',
+        'room_id' => 1,
+        'move_in_date' => '2026-11-01',
+        'status' => 'Active',
+    ]);
+    $pendingComplaintId = DB::table('complaints')->insertGetId([
+        'tenant_id' => $tenantId,
+        'subject' => 'Open maintenance complaint',
+        'description' => 'Needs attention.',
+        'status' => 'pending',
+        'sent_at' => now(),
+    ]);
+    $resolvedComplaintId = DB::table('complaints')->insertGetId([
+        'tenant_id' => $tenantId,
+        'subject' => 'Resolved maintenance complaint',
+        'description' => 'Already fixed.',
+        'status' => 'resolved',
+        'sent_at' => now(),
+    ]);
+
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertSee('General maintenance')
+        ->assertSee('HVAC inspection')
+        ->assertSee('Actual cost');
+
+    $content = $this->get(route('admin.dashboard'))->getContent();
+    preg_match('/<select[^>]*id="new_maintenance_complaint_id"[^>]*>(.*?)<\/select>/s', $content, $matches);
+
+    expect($matches)->not->toBeEmpty()
+        ->and($matches[1])->toContain('value="'.$pendingComplaintId.'"')
+        ->and($matches[1])->not->toContain('value="'.$resolvedComplaintId.'"');
 });
 
 test('duplicate tenant email validation keeps the add modal open and highlights the email', function (): void {
@@ -356,4 +591,36 @@ test('new rooms are created vacant without asking for availability', function ()
         ->assertOk()
         ->assertSee('id="gender_allowed_1"', false)
         ->assertSee('All genders');
+});
+
+test('does not add an identical room but allows a matching room number with different details', function (): void {
+    $owner = Accounts::query()->create([
+        'name' => 'Property Owner',
+        'username' => 'owner@example.test',
+        'password' => 'owner-password',
+        'role' => 'owner',
+    ]);
+    $roomDetails = [
+        'room_number' => '202',
+        'building_number' => 'B',
+        'building_address' => '2 Main Street',
+        'rent_price' => 5000,
+        'maximum_tenants' => 2,
+        'gender_allowed' => 'Any',
+    ];
+
+    $this->actingAs($owner)
+        ->post(route('admin.rooms.store'), $roomDetails)
+        ->assertRedirect(route('admin.dashboard').'#rooms');
+
+    $this->post(route('admin.rooms.store'), $roomDetails)
+        ->assertRedirect(route('admin.dashboard').'#rooms')
+        ->assertSessionHas('error', 'This room already exists with the same room number, building number, address, and gender restriction.');
+
+    $this->post(route('admin.rooms.store'), [
+        ...$roomDetails,
+        'building_address' => '3 Main Street',
+    ])->assertRedirect(route('admin.dashboard').'#rooms');
+
+    expect(DB::table('rooms')->where('room_number', '202')->count())->toBe(2);
 });

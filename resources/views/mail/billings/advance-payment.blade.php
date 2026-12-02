@@ -12,6 +12,7 @@
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #dce5e1;border-radius:8px;overflow:hidden;margin:24px 0;">
                 <tr><td style="padding:12px 16px;border-bottom:1px solid #dce5e1;">Room</td><td style="padding:12px 16px;border-bottom:1px solid #dce5e1;text-align:right;"><strong>{{ $tenant->room_number }}</strong></td></tr>
                 <tr><td style="padding:12px 16px;">Advance credit</td><td style="padding:12px 16px;text-align:right;"><strong>₱{{ number_format($amount, 2) }}</strong></td></tr>
+                <tr><td style="padding:12px 16px;border-top:1px solid #dce5e1;">Reference number</td><td style="padding:12px 16px;border-top:1px solid #dce5e1;text-align:right;"><strong>{{ $referenceNumber }}</strong></td></tr>
             </table>
             <div style="background:#e8f5ee;border-radius:8px;color:#176b52;padding:16px;"><strong>Credit added to your account</strong><br>This advance payment will be applied automatically when your billing is created.</div>
             <p style="color:#61716a;font-size:13px;line-height:1.6;margin:24px 0 0;">Thank you,<br><strong>{{ config('app.name') }}</strong></p>

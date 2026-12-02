@@ -21,7 +21,6 @@ use App\Http\Controllers\TenantInvitationController;
 use App\Http\Controllers\TenantInvitationVerificationController;
 use App\Http\Controllers\TenantPasswordChangeController;
 use App\Http\Controllers\TenantPaymentController;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -105,6 +104,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/tenant/dashboard', TenantDashboardController::class)->middleware('tenant.active')->name('tenant.dashboard');
     Route::post('/tenant/payments', [TenantPaymentController::class, 'store'])->middleware('tenant.active')->name('tenant.payments.store');
     Route::get('/tenant/payments/return', [TenantPaymentController::class, 'paymentReturn'])->middleware('tenant.active')->name('tenant.payments.return');
+    Route::post('/tenant/payments/{paymentId}/check-status', [TenantPaymentController::class, 'checkStatus'])->whereNumber('paymentId')->middleware('tenant.active')->name('tenant.payments.check-status');
     Route::post('/tenant/complaints', [TenantComplaintController::class, 'store'])->middleware('tenant.active')->name('tenant.complaints.store');
     Route::put('/tenant/complaints/{complaint}', [TenantComplaintController::class, 'update'])->whereNumber('complaint')->middleware('tenant.active')->name('tenant.complaints.update');
     Route::delete('/tenant/complaints/{complaint}', [TenantComplaintController::class, 'destroy'])->whereNumber('complaint')->middleware('tenant.active')->name('tenant.complaints.destroy');
@@ -122,5 +122,7 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::post('/webhooks/paymongo', PayMongoWebhookController::class)
-    ->withoutMiddleware(ValidateCsrfToken::class)
     ->name('webhooks.paymongo');
+
+Route::post('/webhook/paymongo', PayMongoWebhookController::class)
+    ->name('webhook.paymongo');

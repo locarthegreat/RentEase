@@ -125,7 +125,7 @@
 }
 
 .maintenance-table {
-    min-width: 940px;
+    min-width: 840px;
 }
 
 .maintenance-add-button {
@@ -282,6 +282,10 @@
     color: var(--dashboard-text);
 }
 [data-theme="dark"] .inquiry-detail-modal .inquiry-message {
+    background: var(--dashboard-surface-2);
+    color: var(--dashboard-text);
+}
+[data-theme="dark"] .tenant-modal .inquiry-message {
     background: var(--dashboard-surface-2);
     color: var(--dashboard-text);
 }

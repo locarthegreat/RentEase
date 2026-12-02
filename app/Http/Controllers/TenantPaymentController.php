@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Services\PaymentReceiptService;
 use App\Services\PayMongoPaymentStatusService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class TenantPaymentController extends Controller
@@ -37,7 +39,8 @@ class TenantPaymentController extends Controller
 
         if ($pendingPayment) {
             if ($payMongoPaymentStatus->confirm($pendingPayment)) {
-                return redirect()->route('tenant.dashboard')->with('success', 'Payment successful. Your billing has been updated and a receipt was emailed to you.');
+                return redirect()->route('tenant.dashboard')
+                    ->with('success', $this->confirmedPaymentSuccessMessage($pendingPayment, $request->user()->username));
             }
 
             DB::table('paymongo_payments')->where('id', $pendingPayment->id)->update([
@@ -73,6 +76,8 @@ class TenantPaymentController extends Controller
                 ->get();
             $availableAdvance = round((float) $advanceRows->sum('amount'), 2);
             $advanceAmount = round(min($requestedAdvance, $availableAdvance, $balance), 2);
+            $advanceAllocations = [];
+            $advanceReferenceNumbers = [];
 
             if ($requestedAdvance > $availableAdvance) {
                 throw ValidationException::withMessages(['advance_amount' => 'The advance amount cannot exceed your available credit of ₱'.number_format($availableAdvance, 2).'.']);
@@ -83,7 +88,7 @@ class TenantPaymentController extends Controller
             }
 
             if ($advanceAmount > 0) {
-                $this->reduceAdvanceCredit($advanceRows, $advanceAmount);
+                $advanceAllocations = $this->reduceAdvanceCredit($advanceRows, $advanceAmount);
 
                 $amountPaid = round((float) $billing->amount_paid + $advanceAmount, 2);
                 $billingStatus = $this->billingStatus($amountPaid, $total, $billing->billing_date);
@@ -93,13 +98,19 @@ class TenantPaymentController extends Controller
                     'payment_method' => 'advance payment',
                     'status' => $billingStatus,
                 ]);
-                DB::table('transaction_log')->insert([
-                    'tenant_id' => $tenant->tenant_id,
-                    'billing_id' => $billing->billing_id,
-                    'amount' => $advanceAmount,
-                    'transaction_date' => now(),
-                    'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through advance payment.',
-                ]);
+                foreach ($advanceAllocations as $allocation) {
+                    $referenceNumber = 'RENTEASE-'.Str::upper(Str::random(16));
+                    DB::table('transaction_log')->insert([
+                        'tenant_id' => $tenant->tenant_id,
+                        'billing_id' => $billing->billing_id,
+                        'advance_payment_id' => $allocation['advance_payment_id'],
+                        'amount' => $allocation['amount'],
+                        'transaction_date' => now(),
+                        'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through advance payment.',
+                        'reference_number' => $referenceNumber,
+                    ]);
+                    $advanceReferenceNumbers[] = $referenceNumber;
+                }
             }
 
             $balanceAfterAdvance = round(max(0, $balance - $advanceAmount), 2);
@@ -115,6 +126,8 @@ class TenantPaymentController extends Controller
                     'amount' => 0.0,
                     'advance_amount' => $advanceAmount,
                     'advance_only' => true,
+                    'advance_allocations' => $advanceAllocations,
+                    'advance_reference_numbers' => $advanceReferenceNumbers,
                     'advance_applied_before_payment' => $advanceAppliedBeforePayment,
                     'billing_status_before_payment' => $billingStatusBeforePayment,
                     'payment_method_before_payment' => $paymentMethodBeforePayment,
@@ -134,22 +147,30 @@ class TenantPaymentController extends Controller
                 throw ValidationException::withMessages(['amount' => 'The combined advance and online payment cannot exceed the remaining balance of ₱'.number_format($balance, 2).'.']);
             }
 
+            do {
+                $referenceNumber = 'RENTEASE-'.Str::upper(Str::random(16));
+            } while (DB::table('paymongo_payments')->where('reference_number', $referenceNumber)->exists());
+
             $paymentId = DB::table('paymongo_payments')->insertGetId([
                 'billing_id' => $billing->billing_id,
                 'tenant_id' => $tenant->tenant_id,
                 'amount' => $onlineAmount,
                 'currency' => 'PHP',
                 'status' => 'pending',
+                'reference_number' => $referenceNumber,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
 
             return (object) [
                 'id' => $paymentId,
+                'reference_number' => $referenceNumber,
                 'billing' => $billing,
                 'amount' => $onlineAmount,
                 'advance_amount' => $advanceAmount,
                 'advance_only' => false,
+                'advance_allocations' => $advanceAllocations,
+                'advance_reference_numbers' => $advanceReferenceNumbers,
                 'advance_applied_before_payment' => $advanceAppliedBeforePayment,
                 'billing_status_before_payment' => $billingStatusBeforePayment,
                 'payment_method_before_payment' => $paymentMethodBeforePayment,
@@ -159,7 +180,11 @@ class TenantPaymentController extends Controller
 
         if ($payment->advance_only) {
             $receiptSent = $payment->advance_amount > 0
-                ? app(PaymentReceiptService::class)->send($payment->billing->billing_id, $payment->advance_amount)
+                ? app(PaymentReceiptService::class)->send(
+                    $payment->billing->billing_id,
+                    $payment->advance_amount,
+                    implode(', ', $payment->advance_reference_numbers),
+                )
                 : false;
 
             return redirect()->route('tenant.dashboard')->with(
@@ -190,10 +215,16 @@ class TenantPaymentController extends Controller
                         ]],
                         'payment_method_types' => ['gcash', 'paymaya', 'qrph'],
                         'success_url' => route('tenant.payments.return', ['payment' => $payment->id]),
-                        'cancel_url' => route('tenant.dashboard'),
-                        'reference_number' => 'RENTEASE-'.$payment->id,
+                        'cancel_url' => route('tenant.payments.return', ['payment' => $payment->id]),
+                        'reference_number' => $payment->reference_number,
                         'send_email_receipt' => false,
-                        'metadata' => ['payment_id' => (string) $payment->id, 'billing_id' => (string) $payment->billing->billing_id, 'tenant_id' => (string) $tenant->tenant_id],
+                        'billing' => ['name' => trim((string) $tenant->tenant_name)],
+                        'metadata' => [
+                            'payment_id' => (string) $payment->id,
+                            'billing_id' => (string) $payment->billing->billing_id,
+                            'tenant_id' => (string) $tenant->tenant_id,
+                            'tenant_name' => trim((string) $tenant->tenant_name),
+                        ],
                     ],
                 ],
             ]);
@@ -215,11 +246,16 @@ class TenantPaymentController extends Controller
             }
             Log::error('PayMongo payment link creation failed.', ['payment_id' => $payment->id, 'billing_id' => $payment->billing->billing_id, 'exception' => $exception]);
 
-            return back()->with('error', 'We could not open PayMongo checkout. Please try again.');
+            $errorMessage = $exception instanceof \Illuminate\Http\Client\RequestException
+                && $exception->response->status() === 401
+                    ? 'PayMongo rejected the configured secret key. Verify it is active and matches your test or live account.'
+                    : 'We could not open PayMongo checkout. Please try again.';
+
+            return back()->with('error', $errorMessage);
         }
     }
 
-    public function paymentReturn(Request $request, PayMongoPaymentStatusService $payMongoPaymentStatus): RedirectResponse
+    public function paymentReturn(Request $request): RedirectResponse
     {
         abort_unless($request->user()?->role === 'tenant', 403);
 
@@ -229,11 +265,31 @@ class TenantPaymentController extends Controller
             ? DB::table('paymongo_payments')->where('id', $paymentId)->where('tenant_id', $tenant->tenant_id)->first()
             : null;
 
-        if ($payment && ($payment->status === 'paid' || $payMongoPaymentStatus->confirm($payment))) {
-            return redirect()->route('tenant.dashboard')->with('success', 'Payment successful. Your billing has been updated and a receipt was emailed to you.');
+        if ($payment?->status === 'paid') {
+            return redirect()->route('tenant.dashboard')
+                ->with('success', $this->confirmedPaymentSuccessMessage($payment, $request->user()->username));
         }
 
-        return redirect()->route('tenant.dashboard')->with('success', 'Payment submitted. Your dashboard will update as soon as PayMongo confirms it.');
+        if ($payment?->status === 'pending') {
+            return redirect()->route('tenant.dashboard')->with('payment_status_check', $payment->id);
+        }
+
+        if ($payment?->status === 'failed') {
+            return redirect()->route('tenant.dashboard')
+                ->with('error', 'Payment failed. PayMongo could not complete this transaction. Please try again or choose another payment method.');
+        }
+
+        if ($payment?->status === 'cancelled') {
+            return redirect()->route('tenant.dashboard')
+                ->with('warning', 'The PayMongo checkout was cancelled or expired. No online payment was recorded.');
+        }
+
+        return redirect()->route('tenant.dashboard')->with(
+            'warning',
+            $payment
+                ? 'PayMongo has not confirmed this payment. Check your billing status before trying again.'
+                : 'We could not find a matching payment. Check your billing status before trying again.',
+        );
     }
 
     public function resumeCheckout(Request $request, int $paymentId): RedirectResponse
@@ -272,7 +328,8 @@ class TenantPaymentController extends Controller
         abort_unless($payment, 404);
 
         if ($payMongoPaymentStatus->confirm($payment)) {
-            return redirect()->route('tenant.dashboard')->with('success', 'Payment confirmed. Your billing has been updated.');
+            return redirect()->route('tenant.dashboard')
+                ->with('success', $this->confirmedPaymentSuccessMessage($payment, $request->user()->username));
         }
 
         DB::table('paymongo_payments')->where('id', $payment->id)->update([
@@ -284,7 +341,7 @@ class TenantPaymentController extends Controller
         return redirect()->route('tenant.dashboard')->with('success', 'The invalid checkout was replaced. Select Pay bill to start a new checkout.');
     }
 
-    public function checkStatus(Request $request, int $paymentId, PayMongoPaymentStatusService $payMongoPaymentStatus): RedirectResponse
+    public function checkStatus(Request $request, int $paymentId, PayMongoPaymentStatusService $payMongoPaymentStatus): JsonResponse
     {
         abort_unless($request->user()?->role === 'tenant', 403);
 
@@ -294,24 +351,32 @@ class TenantPaymentController extends Controller
         $payment = DB::table('paymongo_payments')->where('id', $paymentId)->where('tenant_id', $tenant->tenant_id)->first();
         abort_unless($payment, 404);
 
+        if ($payment->status !== 'paid' && $payment->paymongo_link_id) {
+            $payMongoPaymentStatus->confirm($payment);
+            $payment = DB::table('paymongo_payments')
+                ->where('id', $paymentId)
+                ->where('tenant_id', $tenant->tenant_id)
+                ->first();
+        }
+
         if ($payment->status === 'paid') {
-            return back()->with('success', 'This payment has already been confirmed.');
+            return response()->json([
+                'status' => 'paid',
+                'reference_number' => $payment->reference_number,
+                'receipt_email' => $tenant->tenant_email,
+            ]);
         }
 
-        if (! $payment->paymongo_link_id) {
-            return back()->with('error', 'The PayMongo checkout link is not ready yet. Please try again.');
-        }
-
-        if ($payMongoPaymentStatus->confirm($payment)) {
-            return redirect()->route('tenant.dashboard')->with('success', 'Payment confirmed. Your billing has been updated.');
-        }
-
-        return back()->with('error', 'PayMongo has not confirmed this payment yet. Please finish checkout, then refresh this page in a few seconds.');
+        return response()->json(
+            ['status' => $payment->status],
+            $payment->status === 'pending' ? 202 : 200,
+        );
     }
 
-    private function reduceAdvanceCredit($advanceRows, float $advanceAmount): void
+    private function reduceAdvanceCredit($advanceRows, float $advanceAmount): array
     {
         $remainingApplied = $advanceAmount;
+        $allocations = [];
 
         foreach ($advanceRows as $advanceRow) {
             if ($remainingApplied <= 0) {
@@ -322,16 +387,38 @@ class TenantPaymentController extends Controller
             $usedFromRow = round(min($rowAmount, $remainingApplied), 2);
             $remainingRowAmount = round($rowAmount - $usedFromRow, 2);
 
-            if ($remainingRowAmount <= 0) {
-                DB::table('advance_payments')->where('advance_payment_id', $advanceRow->advance_payment_id)->delete();
-            } else {
-                DB::table('advance_payments')->where('advance_payment_id', $advanceRow->advance_payment_id)->update([
-                    'amount' => $remainingRowAmount,
-                ]);
-            }
+            DB::table('advance_payments')->where('advance_payment_id', $advanceRow->advance_payment_id)->update([
+                'amount' => $remainingRowAmount,
+            ]);
+            $allocations[] = [
+                'advance_payment_id' => (int) $advanceRow->advance_payment_id,
+                'amount' => $usedFromRow,
+            ];
 
             $remainingApplied = round($remainingApplied - $usedFromRow, 2);
         }
+
+        return $allocations;
+    }
+
+    private function paymentSuccessMessage(?string $referenceNumber, ?string $receiptEmail = null): string
+    {
+        $message = 'Payment successful. Your billing has been updated.';
+
+        if ($receiptEmail) {
+            $message .= ' Receipt email: '.$receiptEmail.'.';
+        }
+
+        return $referenceNumber ? $message.' Reference number: '.$referenceNumber : $message;
+    }
+
+    private function confirmedPaymentSuccessMessage(object $payment, ?string $receiptEmail = null): string
+    {
+        $referenceNumber = DB::table('paymongo_payments')
+            ->where('id', $payment->id)
+            ->value('reference_number') ?: $payment->reference_number;
+
+        return $this->paymentSuccessMessage($referenceNumber, $receiptEmail);
     }
 
     private function billingStatus(float $amountPaid, float $total, string $billingDate): string
@@ -340,12 +427,12 @@ class TenantPaymentController extends Controller
             return 'paid';
         }
 
-        if ($amountPaid > 0) {
-            return 'partial';
-        }
-
         if (Carbon::parse($billingDate)->addDays(7)->isPast()) {
             return 'overdue';
+        }
+
+        if ($amountPaid > 0) {
+            return 'partial';
         }
 
         return 'unpaid';
@@ -353,11 +440,11 @@ class TenantPaymentController extends Controller
 
     private function restoreAdvancePaymentAndBilling(object $tenant, object $payment): void
     {
-        DB::table('advance_payments')->insert([
-            'tenant_id' => $tenant->tenant_id,
-            'amount' => $payment->advance_amount,
-            'payment_date' => now()->toDateString(),
-        ]);
+        foreach ($payment->advance_allocations as $allocation) {
+            DB::table('advance_payments')
+                ->where('advance_payment_id', $allocation['advance_payment_id'])
+                ->increment('amount', $allocation['amount']);
+        }
         DB::table('billings')->where('billing_id', $payment->billing->billing_id)->update([
             'amount_paid' => $payment->advance_applied_before_payment,
             'status' => $payment->billing_status_before_payment,
@@ -365,10 +452,7 @@ class TenantPaymentController extends Controller
             'last_pay_date' => $payment->last_pay_date_before_payment,
         ]);
         DB::table('transaction_log')
-            ->where('tenant_id', $tenant->tenant_id)
-            ->where('billing_id', $payment->billing->billing_id)
-            ->where('amount', $payment->advance_amount)
-            ->where('message', 'like', '%advance payment%')
+            ->whereIn('reference_number', $payment->advance_reference_numbers)
             ->delete();
     }
 }

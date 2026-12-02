@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -94,7 +95,7 @@ class AdminBillingController extends Controller
                             'amount_paid' => 0,
                             'status' => $this->billingStatus(0, $billingTotal, $billingDate),
                         ]);
-                        $advanceApplied = $this->applyAdvanceCredit(
+                        $advancePayment = $this->applyAdvanceCredit(
                             $tenant->tenant_id,
                             $billingId,
                             $billingTotal,
@@ -103,11 +104,13 @@ class AdminBillingController extends Controller
                         $createdBillings[] = [
                             ...$billing,
                             'billing_id' => (int) $billingId,
-                            'advance_applied' => $advanceApplied,
-                            'balance_due' => round(max(0, $billingTotal - $advanceApplied), 2),
+                            'advance_applied' => $advancePayment['amount'],
+                            'advance_reference_numbers' => $advancePayment['reference_numbers'],
+                            'balance_due' => round(max(0, $billingTotal - $advancePayment['amount']), 2),
                         ];
                     }
 
+                    $summaryEmailSent = true;
                     try {
                         $pendingMail = Mail::to($tenant->tenant_email);
                         $billingAuditAddress = config('mail.billing_audit_address');
@@ -127,16 +130,18 @@ class AdminBillingController extends Controller
                             'message_id' => $sentMessage?->getMessageId(),
                         ]);
                     } catch (Throwable $exception) {
+                        $summaryEmailSent = false;
                         Log::error('Billing summary email could not be sent.', [
                             'tenant_id' => $tenant->tenant_id,
                             'billing_ids' => array_column($createdBillings, 'billing_id'),
                             'exception' => $exception,
                         ]);
-
-                        throw $exception;
                     }
 
-                    return ['billings' => $createdBillings];
+                    return [
+                        'billings' => $createdBillings,
+                        'summary_email_sent' => $summaryEmailSent,
+                    ];
                 } finally {
                     if (DB::connection()->getDriverName() === 'mysql') {
                         DB::statement('SET @current_user_id = NULL');
@@ -161,6 +166,7 @@ class AdminBillingController extends Controller
                 $receiptSent = $this->paymentReceiptService->send(
                     $billing['billing_id'],
                     $billing['advance_applied'],
+                    implode(', ', $billing['advance_reference_numbers']),
                 ) && $receiptSent;
             }
         }
@@ -171,11 +177,25 @@ class AdminBillingController extends Controller
         ));
         $billingCount = count($billingBatch['billings']);
         $billingLabel = $billingCount === 1 ? 'billing' : 'billings';
-        $createdMessage = $billingCount.' '.$billingLabel.' ('.$billingIds.') created and summary email sent';
-        $flashStatus = $advanceAppliedTotal > 0 && ! $receiptSent ? 'warning' : 'success';
-        $flashMessage = $flashStatus === 'success'
-            ? 'Billing Created Successfully'
-            : $createdMessage.'; advance credit applied, but one or more payment receipts could not be emailed.';
+        $remainingBalance = round(array_sum(array_column($billingBatch['billings'], 'balance_due')), 2);
+        $advanceFullyPaid = $advanceAppliedTotal > 0
+            && collect($billingBatch['billings'])->every(fn (array $billing): bool => $billing['balance_due'] === 0.0);
+        $warnings = [];
+        if (! $billingBatch['summary_email_sent']) {
+            $warnings[] = $billingCount.' '.$billingLabel.' ('.$billingIds.') created, but the billing email could not be sent. Check mail settings and try again.';
+        }
+        if ($advanceAppliedTotal > 0 && ! $receiptSent) {
+            $warnings[] = 'Advance credit was applied, but one or more payment receipts could not be emailed.';
+        }
+        $flashStatus = $warnings === [] ? 'success' : 'warning';
+        $flashMessage = $warnings !== []
+            ? implode(' ', $warnings)
+            : ($advanceFullyPaid
+                ? 'Billing created and fully paid using advance payment (₱'.number_format($advanceAppliedTotal, 2).').'
+                : ($advanceAppliedTotal > 0
+                    ? 'Billing created successfully. Advance payment of ₱'.number_format($advanceAppliedTotal, 2)
+                        .' applied; remaining balance is ₱'.number_format($remainingBalance, 2).'.'
+                    : 'Billing Created Successfully'));
 
         return redirect()->route('admin.dashboard')
             ->withFragment('billings')
@@ -332,6 +352,7 @@ class AdminBillingController extends Controller
         $validated = $request->validate([
             'billing_id' => ['required', 'integer', 'exists:billings,billing_id'],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'use_advance_payment' => ['nullable', 'boolean'],
             'advance_amount' => ['nullable', 'numeric', 'min:0', 'max:100000'],
         ]);
 
@@ -345,7 +366,9 @@ class AdminBillingController extends Controller
             $total = (float) $billing->rent_amount + (float) $billing->water_bill + (float) $billing->electricity_bill + (float) $billing->others;
             $balance = round(max(0, $total - (float) $billing->amount_paid), 2);
             $requestedCash = round((float) ($validated['amount'] ?? 0), 2);
-            $requestedAdvance = round((float) ($validated['advance_amount'] ?? 0), 2);
+            $requestedAdvance = ($validated['use_advance_payment'] ?? false)
+                ? round((float) ($validated['advance_amount'] ?? 0), 2)
+                : 0.0;
 
             if ($balance === 0.0) {
                 throw ValidationException::withMessages(['amount' => 'This billing has already been paid in full.']);
@@ -376,9 +399,9 @@ class AdminBillingController extends Controller
                 throw ValidationException::withMessages(['amount' => 'The combined advance and cash payment cannot exceed the remaining balance of ₱'.number_format($balance, 2).'.']);
             }
 
-            if ($advanceAmount > 0) {
-                $this->reduceAdvanceCredit($advanceRows, $advanceAmount);
-            }
+            $advanceAllocations = $advanceAmount > 0
+                ? $this->reduceAdvanceCredit($advanceRows, $advanceAmount)
+                : [];
 
             $amountPaid = round((float) $billing->amount_paid + $combinedAmount, 2);
 
@@ -392,26 +415,61 @@ class AdminBillingController extends Controller
                 DB::table('billings')->where('billing_id', $billing->billing_id)->update([
                     'amount_paid' => $amountPaid,
                     'last_pay_date' => now()->toDateString(),
-                    'payment_method' => $cashAmount > 0 ? 'cash' : 'advance payment',
+                    'payment_method' => match (true) {
+                        $cashAmount > 0 && $advanceAmount > 0 => 'cash and advance payment',
+                        $cashAmount > 0 => 'cash',
+                        default => 'advance payment',
+                    },
                     'status' => $billingStatus,
                 ]);
-                if ($advanceAmount > 0) {
-                    DB::table('transaction_log')->insert([
+                $referenceNumbers = [];
+                if ($cashAmount > 0 && $advanceAmount > 0) {
+                    $referenceNumber = 'RENTEASE-'.Str::upper(Str::random(16));
+                    $transactionLogId = DB::table('transaction_log')->insertGetId([
                         'tenant_id' => $billing->tenant_id,
                         'billing_id' => $billing->billing_id,
-                        'amount' => $advanceAmount,
+                        'advance_payment_id' => count($advanceAllocations) === 1
+                            ? $advanceAllocations[0]['advance_payment_id']
+                            : null,
+                        'amount' => $combinedAmount,
                         'transaction_date' => now(),
-                        'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through advance payment.',
+                        'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through cash and advance payment.',
+                        'reference_number' => $referenceNumber,
                     ]);
-                }
-                if ($cashAmount > 0) {
-                    DB::table('transaction_log')->insert([
-                        'tenant_id' => $billing->tenant_id,
-                        'billing_id' => $billing->billing_id,
-                        'amount' => $cashAmount,
-                        'transaction_date' => now(),
-                        'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through cash.',
-                    ]);
+                    foreach ($advanceAllocations as $allocation) {
+                        DB::table('transaction_log_advance_payment_allocations')->insert([
+                            't_id' => $transactionLogId,
+                            'advance_payment_id' => $allocation['advance_payment_id'],
+                            'amount' => $allocation['amount'],
+                        ]);
+                    }
+                    $referenceNumbers[] = $referenceNumber;
+                } else {
+                    foreach ($advanceAllocations as $allocation) {
+                        $referenceNumber = 'RENTEASE-'.Str::upper(Str::random(16));
+                        DB::table('transaction_log')->insert([
+                            'tenant_id' => $billing->tenant_id,
+                            'billing_id' => $billing->billing_id,
+                            'advance_payment_id' => $allocation['advance_payment_id'],
+                            'amount' => $allocation['amount'],
+                            'transaction_date' => now(),
+                            'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through advance payment.',
+                            'reference_number' => $referenceNumber,
+                        ]);
+                        $referenceNumbers[] = $referenceNumber;
+                    }
+                    if ($cashAmount > 0) {
+                        $referenceNumber = 'RENTEASE-'.Str::upper(Str::random(16));
+                        DB::table('transaction_log')->insert([
+                            'tenant_id' => $billing->tenant_id,
+                            'billing_id' => $billing->billing_id,
+                            'amount' => $cashAmount,
+                            'transaction_date' => now(),
+                            'message' => ($billingStatus === 'paid' ? 'Full' : 'Partial').' payment received through cash.',
+                            'reference_number' => $referenceNumber,
+                        ]);
+                        $referenceNumbers[] = $referenceNumber;
+                    }
                 }
             } finally {
                 if (DB::connection()->getDriverName() === 'mysql') {
@@ -424,10 +482,16 @@ class AdminBillingController extends Controller
                 'amount' => $combinedAmount,
                 'cash_amount' => $cashAmount,
                 'advance_amount' => $advanceAmount,
+                'reference_numbers' => $referenceNumbers,
             ];
         });
 
-        $receiptSent = $this->paymentReceiptService->send($payment->billing_id, $payment->amount);
+        $receiptSent = $this->paymentReceiptService->send(
+            $payment->billing_id,
+            $payment->amount,
+            implode(', ', $payment->reference_numbers),
+            ['advance' => $payment->advance_amount, 'cash' => $payment->cash_amount],
+        );
 
         return redirect()->route('admin.dashboard')->withFragment('billings')->with(
             $receiptSent ? 'success' : 'warning',
@@ -458,6 +522,15 @@ class AdminBillingController extends Controller
                     'amount' => round((float) $validated['amount'], 2),
                     'payment_date' => Carbon::parse($validated['payment_date'])->toDateString(),
                 ]);
+                $referenceNumber = 'RENTEASE-'.Str::upper(Str::random(16));
+                DB::table('transaction_log')->insert([
+                    'tenant_id' => $validated['tenant_id'],
+                    'advance_payment_id' => $advancePaymentId,
+                    'amount' => round((float) $validated['amount'], 2),
+                    'transaction_date' => Carbon::parse($validated['payment_date'])->toDateTimeString(),
+                    'message' => 'Advance payment received.',
+                    'reference_number' => $referenceNumber,
+                ]);
             } finally {
                 if (DB::connection()->getDriverName() === 'mysql') {
                     DB::statement('SET @current_user_id = NULL');
@@ -475,6 +548,7 @@ class AdminBillingController extends Controller
                 'tenant' => $tenant,
                 'amount' => round((float) $validated['amount'], 2),
                 'payment_date' => Carbon::parse($validated['payment_date'])->toDateString(),
+                'reference_number' => $referenceNumber,
             ];
         });
 
@@ -490,6 +564,7 @@ class AdminBillingController extends Controller
                     $advancePayment->tenant,
                     $advancePayment->amount,
                     $advancePayment->payment_date,
+                    $advancePayment->reference_number,
                 ));
             } catch (Throwable $exception) {
                 $emailSent = false;
@@ -551,20 +626,21 @@ class AdminBillingController extends Controller
             return 'paid';
         }
 
-        if ($amountPaid > 0) {
-            return 'partial';
-        }
-
         if (Carbon::parse($billingDate)->addDays(7)->isPast()) {
             return 'overdue';
+        }
+
+        if ($amountPaid > 0) {
+            return 'partial';
         }
 
         return 'unpaid';
     }
 
-    private function reduceAdvanceCredit($advanceRows, float $advanceAmount): void
+    private function reduceAdvanceCredit($advanceRows, float $advanceAmount): array
     {
         $remainingApplied = $advanceAmount;
+        $allocations = [];
 
         foreach ($advanceRows as $advanceRow) {
             if ($remainingApplied <= 0) {
@@ -575,21 +651,22 @@ class AdminBillingController extends Controller
             $usedFromRow = round(min($rowAmount, $remainingApplied), 2);
             $remainingRowAmount = round($rowAmount - $usedFromRow, 2);
 
-            if ($remainingRowAmount <= 0) {
-                DB::table('advance_payments')
-                    ->where('advance_payment_id', $advanceRow->advance_payment_id)
-                    ->delete();
-            } else {
-                DB::table('advance_payments')
-                    ->where('advance_payment_id', $advanceRow->advance_payment_id)
-                    ->update(['amount' => $remainingRowAmount]);
-            }
+            DB::table('advance_payments')
+                ->where('advance_payment_id', $advanceRow->advance_payment_id)
+                ->update(['amount' => $remainingRowAmount]);
+
+            $allocations[] = [
+                'advance_payment_id' => (int) $advanceRow->advance_payment_id,
+                'amount' => $usedFromRow,
+            ];
 
             $remainingApplied = round($remainingApplied - $usedFromRow, 2);
         }
+
+        return $allocations;
     }
 
-    private function applyAdvanceCredit(int $tenantId, int $billingId, float $billingTotal, string $billingDate): float
+    private function applyAdvanceCredit(int $tenantId, int $billingId, float $billingTotal, string $billingDate): array
     {
         $advanceRows = DB::table('advance_payments')
             ->where('tenant_id', $tenantId)
@@ -603,10 +680,11 @@ class AdminBillingController extends Controller
         $advanceApplied = round(min($availableCredit, max(0, $billingTotal)), 2);
 
         if ($advanceApplied <= 0) {
-            return 0.0;
+            return ['amount' => 0.0, 'reference_numbers' => []];
         }
 
         $remainingApplied = $advanceApplied;
+        $allocations = [];
         foreach ($advanceRows as $advanceRow) {
             if ($remainingApplied <= 0) {
                 break;
@@ -616,13 +694,13 @@ class AdminBillingController extends Controller
             $usedFromRow = round(min($rowAmount, $remainingApplied), 2);
             $remainingRowAmount = round($rowAmount - $usedFromRow, 2);
 
-            if ($remainingRowAmount <= 0) {
-                DB::table('advance_payments')->where('advance_payment_id', $advanceRow->advance_payment_id)->delete();
-            } else {
-                DB::table('advance_payments')->where('advance_payment_id', $advanceRow->advance_payment_id)->update([
-                    'amount' => $remainingRowAmount,
-                ]);
-            }
+            DB::table('advance_payments')->where('advance_payment_id', $advanceRow->advance_payment_id)->update([
+                'amount' => $remainingRowAmount,
+            ]);
+            $allocations[] = [
+                'advance_payment_id' => (int) $advanceRow->advance_payment_id,
+                'amount' => $usedFromRow,
+            ];
 
             $remainingApplied = round($remainingApplied - $usedFromRow, 2);
         }
@@ -636,14 +714,21 @@ class AdminBillingController extends Controller
             'payment_method' => 'advance payment',
             'status' => $status,
         ]);
-        DB::table('transaction_log')->insert([
-            'tenant_id' => $tenantId,
-            'billing_id' => $billingId,
-            'amount' => $advanceApplied,
-            'transaction_date' => now(),
-            'message' => ($status === 'paid' ? 'Full' : 'Partial').' payment received through advance payment.',
-        ]);
+        $referenceNumbers = [];
+        foreach ($allocations as $allocation) {
+            $referenceNumber = 'RENTEASE-'.Str::upper(Str::random(16));
+            DB::table('transaction_log')->insert([
+                'tenant_id' => $tenantId,
+                'billing_id' => $billingId,
+                'advance_payment_id' => $allocation['advance_payment_id'],
+                'amount' => $allocation['amount'],
+                'transaction_date' => now(),
+                'message' => ($status === 'paid' ? 'Full' : 'Partial').' payment received through advance payment.',
+                'reference_number' => $referenceNumber,
+            ]);
+            $referenceNumbers[] = $referenceNumber;
+        }
 
-        return $advanceApplied;
+        return ['amount' => $advanceApplied, 'reference_numbers' => $referenceNumbers];
     }
 }

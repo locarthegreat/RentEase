@@ -22,10 +22,14 @@ document.addEventListener('invalid', (event) => {
     }
 
     invalidForms.add(form);
+    const fieldLabel = field.labels?.[0]?.textContent?.trim()
+        || field.getAttribute('aria-label')
+        || field.name
+        || 'This field';
     window.Swal.fire({
         icon: 'warning',
-        title: 'Input is invalid',
-        text: 'Please correct the highlighted fields before continuing.',
+        title: 'Check this field',
+        text: `${fieldLabel}: ${field.validationMessage || 'Please enter a valid value.'}`,
         confirmButtonColor: '#176b52',
         confirmButtonText: 'Okay',
     }).then(() => invalidForms.delete(form));
@@ -59,6 +63,49 @@ const saveTheme = (theme) => {
     }
 };
 
+const initializePasswordToggles = () => {
+    document.querySelectorAll('input[type="password"]').forEach((input) => {
+        if (!(input instanceof HTMLInputElement) || !input.parentElement) {
+            return;
+        }
+
+        const parent = input.parentElement;
+        const feedback = input.nextElementSibling instanceof HTMLElement
+            && input.nextElementSibling.classList.contains('invalid-feedback')
+            ? input.nextElementSibling
+            : null;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'password-toggle-field';
+        parent.insertBefore(wrapper, input);
+        wrapper.append(input);
+
+        const toggle = document.createElement('button');
+        toggle.className = 'password-toggle-button';
+        toggle.type = 'button';
+        toggle.setAttribute('aria-pressed', 'false');
+        toggle.setAttribute('aria-label', 'Show password');
+        toggle.title = 'Show password';
+        toggle.innerHTML = '<i class="bi bi-eye" aria-hidden="true"></i>';
+        wrapper.append(toggle);
+
+        if (feedback) {
+            wrapper.append(feedback);
+        }
+
+        toggle.addEventListener('click', () => {
+            const isVisible = input.type === 'password';
+            input.type = isVisible ? 'text' : 'password';
+            toggle.setAttribute('aria-pressed', String(isVisible));
+            toggle.setAttribute('aria-label', isVisible ? 'Hide password' : 'Show password');
+            toggle.title = isVisible ? 'Hide password' : 'Show password';
+            toggle.innerHTML = isVisible
+                ? '<i class="bi bi-eye-slash" aria-hidden="true"></i>'
+                : '<i class="bi bi-eye" aria-hidden="true"></i>';
+            input.focus();
+        });
+    });
+};
+
 document.documentElement.dataset.theme = readStoredTheme() === 'dark' ? 'dark' : 'light';
 
 const initializeThemeToggles = () => {
@@ -90,6 +137,8 @@ if (document.readyState === 'loading') {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    initializePasswordToggles();
+
     const validationModal = document.body.dataset.validationModal;
     const validationScope = validationModal ? document.getElementById(validationModal) : null;
     const validationFields = validationScope || document;
@@ -118,6 +167,47 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             modalInput.value = modal.id;
+        });
+    });
+
+    document.querySelectorAll('[data-confirm-payment]').forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+
+            const confirmations = {
+                cash: {
+                    text: 'This will record the entered cash and/or advance credit against the selected billing.',
+                    confirmButtonText: 'Yes, record payment',
+                },
+                advance: {
+                    text: "This will add the entered amount to the selected tenant's advance payment credit.",
+                    confirmButtonText: 'Yes, add advance payment',
+                },
+                billing: {
+                    text: 'This will apply any selected advance credit and continue to PayMongo for the remaining amount.',
+                    confirmButtonText: 'Yes, continue',
+                },
+            };
+            const confirmation = confirmations[form.dataset.confirmPayment];
+
+            if (!confirmation) {
+                return;
+            }
+
+            window.Swal.fire({
+                icon: 'question',
+                title: 'Are you sure?',
+                text: confirmation.text,
+                showCancelButton: true,
+                confirmButtonColor: '#176b52',
+                cancelButtonColor: '#718078',
+                confirmButtonText: confirmation.confirmButtonText,
+                cancelButtonText: 'Cancel',
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    form.submit();
+                }
+            });
         });
     });
 

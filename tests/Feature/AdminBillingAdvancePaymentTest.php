@@ -64,9 +64,11 @@ beforeEach(function (): void {
         $table->increments('t_id');
         $table->unsignedInteger('tenant_id')->nullable();
         $table->unsignedInteger('billing_id')->nullable();
+        $table->integer('advance_payment_id')->nullable();
         $table->decimal('amount', 10, 2)->nullable();
         $table->dateTime('transaction_date')->nullable();
         $table->text('message')->nullable();
+        $table->string('reference_number')->nullable();
     });
 });
 
@@ -121,11 +123,41 @@ test('stores and emails the other charge description', function (): void {
     });
 });
 
+test('keeps the billing when its summary email cannot be sent', function (): void {
+    $owner = createAdvanceBillingOwner();
+    $tenantId = createAdvanceBillingTenant();
+    $billingDate = BillingCycleCalculator::missingDates(
+        now()->subDays(30)->toDateString(),
+        now(),
+        [],
+    )[0];
+    Mail::shouldReceive('to')
+        ->once()
+        ->with('advance@example.test')
+        ->andThrow(new RuntimeException('Mail server is unavailable.'));
+
+    $this->actingAs($owner)->post(route('admin.billings.store'), [
+        'tenant_id' => $tenantId,
+        'billing_date' => $billingDate,
+        'water_bill' => 100,
+        'electricity_bill' => 200,
+        'others' => 0,
+    ])->assertRedirect(route('admin.dashboard').'#billings')
+        ->assertSessionHas('warning', '1 billing (#1) created, but the billing email could not be sent. Check mail settings and try again.');
+
+    $this->assertDatabaseHas('billings', [
+        'tenant_id' => $tenantId,
+        'billing_date' => $billingDate,
+        'rent_amount' => 5000,
+        'status' => 'unpaid',
+    ]);
+});
+
 test('automatically applies partial advance credit and sends billing and receipt emails', function (): void {
     Mail::fake();
     $owner = createAdvanceBillingOwner();
     $tenantId = createAdvanceBillingTenant();
-    DB::table('advance_payments')->insert([
+    $advancePaymentId = DB::table('advance_payments')->insertGetId([
         'tenant_id' => $tenantId,
         'amount' => 2000,
         'payment_date' => '2026-11-20',
@@ -145,17 +177,25 @@ test('automatically applies partial advance credit and sends billing and receipt
         'payment_method' => 'advance payment',
         'status' => 'partial',
     ]);
-    $this->assertDatabaseMissing('advance_payments', [
+    $this->assertDatabaseHas('advance_payments', [
+        'advance_payment_id' => $advancePaymentId,
         'tenant_id' => $tenantId,
-        'amount' => 2000,
+        'amount' => 0,
     ]);
     $this->assertDatabaseHas('transaction_log', [
         'tenant_id' => $tenantId,
+        'advance_payment_id' => $advancePaymentId,
         'amount' => 2000,
         'message' => 'Partial payment received through advance payment.',
     ]);
+    $referenceNumber = DB::table('transaction_log')->where('tenant_id', $tenantId)->value('reference_number');
+    expect($referenceNumber)->toMatch('/\ARENTEASE-[A-Z0-9]{16}\z/');
     Mail::assertSent(BillingCreatedMail::class, 1);
-    Mail::assertSent(PaymentReceiptMail::class, 1);
+    Mail::assertSent(
+        PaymentReceiptMail::class,
+        fn (PaymentReceiptMail $mail): bool => $mail->referenceNumber === $referenceNumber
+            && str_contains($mail->render(), $referenceNumber),
+    );
 });
 
 test('creates one selected monthly billing and does not recreate billed months after move-in changes', function (): void {
@@ -227,7 +267,7 @@ test('automatically applies full advance credit and keeps the remaining credit',
         'water_bill' => 100,
         'electricity_bill' => 200,
         'others' => 0,
-    ]);
+    ])->assertSessionHas('success', 'Billing created and fully paid using advance payment (₱5,300.00).');
 
     $this->assertDatabaseHas('billings', [
         'tenant_id' => $tenantId,
@@ -253,13 +293,65 @@ test('emails the tenant when an advance cash payment is recorded', function (): 
 
     $this->actingAs($owner)->post(route('admin.advance-payments.store'), [
         'tenant_id' => $tenantId,
-        'amount' => 1500,
+        'amount' => 1500.25,
         'payment_date' => '2026-11-23',
     ]);
 
     $this->assertDatabaseHas('advance_payments', [
         'tenant_id' => $tenantId,
-        'amount' => 1500,
+        'amount' => 1500.25,
     ]);
-    Mail::assertSent(AdvancePaymentMail::class, 1);
+    $transaction = DB::table('transaction_log')
+        ->where('advance_payment_id', DB::table('advance_payments')->where('tenant_id', $tenantId)->value('advance_payment_id'))
+        ->first();
+    expect($transaction?->reference_number)->toMatch('/\ARENTEASE-[A-Z0-9]{16}\z/');
+    Mail::assertSent(
+        AdvancePaymentMail::class,
+        fn (AdvancePaymentMail $mail): bool => $mail->referenceNumber === $transaction->reference_number
+            && str_contains($mail->render(), $transaction->reference_number),
+    );
+});
+
+test('shows advance payment validation errors with the modal context', function (): void {
+    $owner = createAdvanceBillingOwner();
+    $tenantId = createAdvanceBillingTenant();
+
+    $this->actingAs($owner)
+        ->from(route('admin.dashboard'))
+        ->post(route('admin.advance-payments.store'), [
+            'tenant_id' => $tenantId,
+            'amount' => 0,
+            'payment_date' => '2026-11-23',
+            'form_context' => 'advance-payments',
+            'form_modal' => 'advancePaymentModal',
+        ])
+        ->assertRedirect(route('admin.dashboard'))
+        ->assertSessionHasErrors('amount')
+        ->assertSessionHas('_old_input.form_context', 'advance-payments')
+        ->assertSessionHas('_old_input.form_modal', 'advancePaymentModal');
+});
+
+test('keeps advance credit editable when cash payment validation returns with it selected', function (): void {
+    $request = app('request');
+    $request->setLaravelSession(app('session')->driver());
+    $request->session()->put('_old_input', [
+        'use_advance_payment' => '1',
+        'advance_amount' => '1500',
+    ]);
+
+    $html = (string) $this->view('admin.partials.cash-payment-modals', [
+        'cashPayableBillings' => collect(),
+        'tenantAdvanceCredits' => collect(),
+        'tenants' => collect(),
+        'errors' => new Illuminate\Support\ViewErrorBag(),
+    ]);
+
+    expect($html)
+        ->toContain('data-confirm-payment="cash"')
+        ->toContain('data-confirm-payment="advance"');
+    preg_match('/<input\b(?=[^>]*\bid="cash_advance_amount")[^>]*>/s', $html, $matches);
+
+    expect($matches)->not->toBeEmpty()
+        ->and($matches[0])->toContain('value="1500"')
+        ->and($matches[0])->not->toContain('disabled');
 });

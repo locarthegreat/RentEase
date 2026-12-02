@@ -11,9 +11,11 @@
                 @if ($linkedMaintenance)
                     <div class="inquiry-details-grid mt-3">
                         <div><small>Maintenance status</small><strong>{{ ucfirst($linkedMaintenance->maintenance_status) }}</strong></div>
-                        <div><small>Priority</small><strong>{{ ucfirst($linkedMaintenance->maintenance_priority) }}</strong></div>
-                        <div><small>Assigned to</small><strong>{{ $linkedMaintenance->assigned_to ?: 'Unassigned' }}</strong></div>
+                        <div><small>Scheduled</small><strong>{{ $linkedMaintenance->scheduled_at ? \Carbon\Carbon::parse($linkedMaintenance->scheduled_at)->format('M j, Y g:i A') : 'Not scheduled' }}</strong></div>
                         <div><small>Actual cost</small><strong>&#8369;{{ number_format((float) $linkedMaintenance->actual_cost, 2) }}</strong></div>
+                        @if ($linkedMaintenance->admin_notes)
+                            <div style="grid-column: 1 / -1;"><small>Maintenance notes</small><strong>{{ $linkedMaintenance->admin_notes }}</strong></div>
+                        @endif
                     </div>
                 @endif
                 @if ($complaint->image)<a class="d-inline-block mt-3" href="{{ \App\Support\ImageData::dataUri($complaint->image) }}" target="_blank" rel="noopener"><img class="request-photo" src="{{ \App\Support\ImageData::dataUri($complaint->image) }}" alt="Complaint photo"></a>@endif

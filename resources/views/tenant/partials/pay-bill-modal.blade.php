@@ -1,7 +1,8 @@
 <div class="modal fade request-modal" id="payBillModal" tabindex="-1" aria-labelledby="payBillModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content" method="POST" action="{{ route('tenant.payments.store') }}">
+        <form class="modal-content" method="POST" action="{{ route('tenant.payments.store') }}"
+            data-confirm-payment="billing">
             @csrf
             <input type="hidden" name="payment_form" value="1">
             <div class="modal-header">
@@ -12,8 +13,8 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="request-detail-text">Choose a billing period and payment amount. PayMongo will then open its
-                    secure checkout with your enabled payment methods.</p>
+                <p class="request-detail-text">Choose a billing period. Your available advance credit is applied first,
+                    and the remaining PayMongo amount is filled in automatically. You can edit the payment amount.</p>
                 @if ((float) $advancePayments > 0)
                     <div class="request-meta payment-method-note mb-3">
                         <div class="request-meta-item">

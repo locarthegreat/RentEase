@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\RevenueTransactionAmounts;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,7 @@ class RevenueReportController extends Controller
                 'transaction_date' => Carbon::parse($transaction->transaction_date)->format('M j, Y'),
                 'tenant_name' => $transaction->tenant_name ?: 'Tenant record unavailable',
                 'room_number' => $transaction->room_number,
-                'amount' => number_format((float) $transaction->amount, 2),
+                'amount' => number_format((float) $transaction->revenue_amount, 2),
                 'message' => $transaction->message,
             ]),
             'payments_received_details' => $report['payments_received']->map(fn (object $billing): array => [
@@ -116,7 +117,7 @@ class RevenueReportController extends Controller
         });
         $monthStart = $date->copy()->startOfMonth();
         $monthEnd = $date->copy()->endOfMonth();
-        $revenueTransactions = DB::table('transaction_log')
+        $revenueTransactions = RevenueTransactionAmounts::annotate(DB::table('transaction_log')
             ->leftJoin('tenants', 'tenants.tenant_id', '=', 'transaction_log.tenant_id')
             ->leftJoin('rooms', 'rooms.room_id', '=', 'tenants.room_id')
             ->select('transaction_log.*', 'tenants.tenant_name', 'rooms.room_number')
@@ -124,8 +125,10 @@ class RevenueReportController extends Controller
             ->whereBetween('transaction_log.transaction_date', [$monthStart->startOfDay(), $monthEnd->copy()->endOfDay()])
             ->orderBy('transaction_log.transaction_date')
             ->orderBy('transaction_log.t_id')
-            ->get();
-        $totalRevenue = (float) $revenueTransactions->sum('amount');
+            ->get())
+            ->filter(fn (object $transaction): bool => $transaction->revenue_amount > 0)
+            ->values();
+        $totalRevenue = (float) $revenueTransactions->sum('revenue_amount');
         $maintenanceRecords = Schema::hasTable('maintenance')
             ? DB::table('maintenance')
                 ->leftJoin('complaints', 'complaints.complaint_id', '=', 'maintenance.complaint_id')

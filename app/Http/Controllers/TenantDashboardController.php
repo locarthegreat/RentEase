@@ -46,22 +46,6 @@ class TenantDashboardController extends Controller
         $billingsByMonth = $billings
             ->groupBy(fn (object $billing): string => Carbon::parse($billing->billing_date)->format('Y-m'))
             ->sortKeysDesc();
-        $transactionLogs = $tenant
-            ? DB::table('transaction_log')
-                ->leftJoin('billings', 'billings.billing_id', '=', 'transaction_log.billing_id')
-                ->where('transaction_log.tenant_id', $tenant->tenant_id)
-                ->select(
-                    'transaction_log.*',
-                    'billings.billing_date',
-                    'billings.rent_amount',
-                    'billings.water_bill',
-                    'billings.electricity_bill',
-                    'billings.others',
-                )
-                ->orderByDesc('transaction_log.transaction_date')
-                ->orderByDesc('transaction_log.t_id')
-                ->get()
-            : collect();
         $complaints = $tenant
             ? DB::table('complaints')->where('tenant_id', $tenant->tenant_id)->orderByDesc('sent_at')->get()
             : collect();
@@ -79,6 +63,57 @@ class TenantDashboardController extends Controller
                 ->orderByDesc('created_at')
                 ->get()
             : collect();
+        $paymongoPayments = $tenant
+            ? DB::table('paymongo_payments')
+                ->leftJoin('billings', 'billings.billing_id', '=', 'paymongo_payments.billing_id')
+                ->where('paymongo_payments.tenant_id', $tenant->tenant_id)
+                ->select('paymongo_payments.*', 'billings.billing_date')
+                ->orderByDesc('paymongo_payments.created_at')
+                ->orderByDesc('paymongo_payments.id')
+                ->get()
+            : collect();
+        $paymentHistory = $paymongoPayments
+            ->map(static function (object $payment): object {
+                [$statusLabel, $statusClass, $message] = match ($payment->status) {
+                    'failed' => [
+                        'Failed / error',
+                        'payment-status-failed',
+                        $payment->failure_reason ?: 'PayMongo payment failed.',
+                    ],
+                    'pending' => [
+                        'Pending',
+                        'payment-status-pending',
+                        'PayMongo payment is still processing.',
+                    ],
+                    'paid' => [
+                        'Paid / success',
+                        'payment-status-paid',
+                        'PayMongo payment completed successfully.',
+                    ],
+                    'cancelled' => [
+                        'Cancelled',
+                        'payment-status-cancelled',
+                        'PayMongo checkout was cancelled or expired.',
+                    ],
+                    default => [
+                        ucfirst($payment->status),
+                        'payment-status-cancelled',
+                        'PayMongo payment status: '.$payment->status,
+                    ],
+                };
+
+                return (object) [
+                    'transaction_date' => $payment->paid_at ?: $payment->created_at,
+                    'billing_date' => $payment->billing_date,
+                    'amount' => $payment->amount,
+                    'reference_number' => $payment->reference_number,
+                    'message' => $message,
+                    'payment_status' => $payment->status,
+                    'payment_status_label' => $statusLabel,
+                    'payment_status_class' => $statusClass,
+                ];
+            })
+            ->values();
         $billingTotal = static fn (object $billing): float => (float) $billing->rent_amount
             + (float) $billing->water_bill
             + (float) $billing->electricity_bill
@@ -110,6 +145,7 @@ class TenantDashboardController extends Controller
             'complaints',
             'advancePayments',
             'pendingPaymongoPayments',
+            'paymongoPayments',
             'pendingAmount',
             'paidAmount',
             'overdueCount',
@@ -119,7 +155,7 @@ class TenantDashboardController extends Controller
             'openComplaintCount',
             'recentBillings',
             'openBillings',
-            'transactionLogs',
+            'paymentHistory',
         ));
     }
 }

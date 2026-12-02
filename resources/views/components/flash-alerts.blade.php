@@ -31,6 +31,8 @@
         'billings' => 'Billing could not be created',
         'rooms' => 'Room could not be saved',
         'tenants', 'inactive-tenants' => 'Tenant could not be saved',
+        'cash-payments' => 'Cash payment could not be recorded',
+        'advance-payments' => 'Advance payment could not be recorded',
         default => 'Input is invalid',
     };
 @endphp

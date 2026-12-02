@@ -67,6 +67,40 @@ test('a valid unexpired invitation code unlocks registration in the session', fu
         ->assertSessionHas('tenant_invitation_id', $invitation->id);
 });
 
+test('prefills registration contact fields from the verified invitation inquiry', function (): void {
+    Schema::create('rooms', function (Blueprint $table): void {
+        $table->increments('room_id');
+        $table->string('building_number');
+        $table->string('room_number');
+        $table->unsignedInteger('maximum_tenants');
+    });
+    Schema::create('tenants', function (Blueprint $table): void {
+        $table->increments('tenant_id');
+        $table->unsignedInteger('room_id');
+        $table->string('status');
+    });
+    $inquiry = Inquiry::factory()->create([
+        'name' => 'Jordan Tenant',
+        'email' => 'jordan@example.test',
+        'phone' => '09171234567',
+    ]);
+    $invitation = TenantInvitation::factory()->create([
+        'inquiry_id' => $inquiry->id,
+        'email' => $inquiry->email,
+    ]);
+
+    $this->withSession(['tenant_invitation_id' => $invitation->id])
+        ->get(route('register'))
+        ->assertOk()
+        ->assertSee('id="name"', false)
+        ->assertSee('value="Jordan Tenant"', false)
+        ->assertSee('id="username"', false)
+        ->assertSee('value="jordan@example.test"', false)
+        ->assertSee('id="email"', false)
+        ->assertSee('id="phone"', false)
+        ->assertSee('value="09171234567"', false);
+});
+
 test('an expired invitation cannot unlock or submit tenant registration', function (): void {
     $invitation = TenantInvitation::factory()->create(['expires_at' => now()->subMinute()]);
 

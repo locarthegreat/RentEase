@@ -7,6 +7,8 @@
         'qrph' => 'QR Ph',
         'advance' => 'Advance payment',
         'advance payment' => 'Advance payment',
+        'cash' => 'Cash',
+        'cash and advance payment' => 'Cash and advance payment',
         default => 'Online payment',
     };
 @endphp
@@ -25,6 +27,17 @@
                 <tr><td style="padding:12px 16px;border-bottom:1px solid #dce5e1;">Room</td><td style="padding:12px 16px;border-bottom:1px solid #dce5e1;text-align:right;"><strong>{{ $billing->room_number }}</strong></td></tr>
                 <tr><td style="padding:12px 16px;border-bottom:1px solid #dce5e1;">Billing total</td><td style="padding:12px 16px;border-bottom:1px solid #dce5e1;text-align:right;">₱{{ number_format($billingTotal, 2) }}</td></tr>
                 <tr><td style="padding:12px 16px;">Payment method</td><td style="padding:12px 16px;text-align:right;"><strong>{{ $paymentMethod }}</strong></td></tr>
+                @if ($paymentBreakdown)
+                    @if ($paymentBreakdown['advance'] > 0)
+                        <tr><td style="padding:12px 16px;border-top:1px solid #dce5e1;">Advance payment applied</td><td style="padding:12px 16px;border-top:1px solid #dce5e1;text-align:right;">₱{{ number_format($paymentBreakdown['advance'], 2) }}</td></tr>
+                    @endif
+                    @if ($paymentBreakdown['cash'] > 0)
+                        <tr><td style="padding:12px 16px;border-top:1px solid #dce5e1;">Cash received</td><td style="padding:12px 16px;border-top:1px solid #dce5e1;text-align:right;">₱{{ number_format($paymentBreakdown['cash'], 2) }}</td></tr>
+                    @endif
+                @endif
+                @if ($referenceNumber)
+                    <tr><td style="padding:12px 16px;border-top:1px solid #dce5e1;">Reference number(s)</td><td style="padding:12px 16px;border-top:1px solid #dce5e1;text-align:right;"><strong>{{ $referenceNumber }}</strong></td></tr>
+                @endif
             </table>
             @if ($isPaidInFull)
                 <div style="background:#e8f5ee;border-radius:8px;color:#176b52;padding:16px;"><strong>Paid in full</strong><br>Your {{ \Carbon\Carbon::parse($billing->billing_date)->format('F Y') }} billing has been fully paid.</div>

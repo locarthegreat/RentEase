@@ -41,7 +41,7 @@
             <td>Completed maintenance jobs<strong>{{ $maintenance_records->count() }}</strong></td>
         </tr>
     </table>
-    <p class="note">Total revenue is the sum of payment transactions recorded during {{ $month->format('F Y') }}. Net revenue is total revenue less completed maintenance actual costs recorded during the month. “Paid to date” totals below reflect cumulative billing balances and may differ from transactions collected during this month.</p>
+    <p class="note">Total revenue includes cash and online payments and advance credit applied to bills during {{ $month->format('F Y') }}. Unused advance-payment deposits are excluded. Net revenue is total revenue less completed maintenance actual costs recorded during the month. “Paid to date” totals below reflect cumulative billing balances and may differ from transactions collected during this month.</p>
 
     <h2>Revenue transactions recorded this month</h2>
     <table>
@@ -59,7 +59,7 @@
                     <td>{{ \Carbon\Carbon::parse($transaction->transaction_date)->format('M j, Y') }}</td>
                     <td>{{ $transaction->tenant_name ?: 'Tenant record unavailable' }}<br><span class="muted">{{ $transaction->room_number ? 'Room '.$transaction->room_number : '—' }}</span></td>
                     <td>{{ $transaction->message ?: 'Payment recorded.' }}</td>
-                    <td class="right">₱{{ number_format($transaction->amount, 2) }}</td>
+                    <td class="right">₱{{ number_format($transaction->revenue_amount, 2) }}</td>
                 </tr>
             @empty
                 <tr><td colspan="4">No revenue transactions were recorded this month.</td></tr>

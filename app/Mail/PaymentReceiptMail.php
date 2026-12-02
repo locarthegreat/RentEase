@@ -19,6 +19,8 @@ class PaymentReceiptMail extends Mailable
         public float $paymentAmount,
         public float $monthlyRemainingBalance,
         public float $overallRemainingBalance,
+        public ?string $referenceNumber = null,
+        public ?array $paymentBreakdown = null,
     ) {}
 
     /**

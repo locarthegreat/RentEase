@@ -30,9 +30,10 @@ class RegistertenantController extends Controller
 
         $invitation = TenantInvitation::find($request->session()->get('tenant_invitation_id'));
         $invitationVerified = $invitation?->isUsable() ?? false;
+        $inquiry = $invitationVerified ? $invitation->inquiry : null;
         $showInvitationModal = $request->boolean('invitation') || ! $invitationVerified;
 
-        return view('auth.register', compact('rooms', 'invitationVerified', 'showInvitationModal'));
+        return view('auth.register', compact('rooms', 'invitationVerified', 'showInvitationModal', 'inquiry'));
     }
 
     public function store(Request $request): RedirectResponse

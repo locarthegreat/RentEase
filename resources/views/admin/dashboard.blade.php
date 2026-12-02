@@ -57,7 +57,7 @@
                     title="Revenue &amp; Billing"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>Overdue
                     billings</a>
                 <a class="sidebar-link" href="#billing-history" data-dashboard-target="billing-history"
-                    title="Revenue &amp; Billing"><i class="bi bi-clock-history" aria-hidden="true"></i>Billings
+                    title="Revenue &amp; Billing"><i class="bi bi-clock-history" aria-hidden="true"></i>Transactions
                     history</a>
                 <hr class="sidebar-nav-divider">
                 <span class="sidebar-section-heading">Service Desk</span>
@@ -574,7 +574,7 @@
                             <noscript><button class="overview-link" type="submit">Filter</button></noscript>
                         </form>
                     </div>
-                    @if ($selectedYearBillings->isEmpty())
+                    @if ($selectedYearMonthlyRevenue->sum('amount') <= 0)
                         <div class="empty-state"><i class="bi bi-bar-chart" aria-hidden="true"></i>
                             <p>No data available for {{ $selectedRevenueYear }}.</p>
                         </div>
@@ -588,7 +588,7 @@
                                 @foreach ($selectedYearMonthlyRevenue as $month)
                                     <div class="annual-revenue-bar"
                                         title="{{ $month['label'] }} revenue: PHP {{ number_format($month['amount'], 2) }}">
-                                        <strong>₱{{ number_format($month['amount'], 0) }}</strong>
+                                        <strong>₱{{ number_format($month['amount'], 2) }}</strong>
                                         <div class="annual-revenue-bar-track">
                                             <span
                                                 style="height: {{ $month['amount'] ? max(4, ($month['amount'] / $yearlyRevenueMax) * 100) : 0 }}%"></span>
@@ -622,10 +622,10 @@
                         <h2>Maintenance</h2>
                     </div>
                     <div class="directory-actions maintenance-directory-actions">
-                        <label class="dashboard-search" for="maintenanceSearch"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Search maintenance</span><input id="maintenanceSearch" type="search" placeholder="Search subject, tenant, room, assignee" data-list-search="maintenance-table"></label>
+                        <label class="dashboard-search" for="maintenanceSearch"><i class="bi bi-search" aria-hidden="true"></i><span class="visually-hidden">Search maintenance</span><input id="maintenanceSearch" type="search" placeholder="Search complaint, tenant, room, details" data-list-search="maintenance-table"></label>
                         <select class="form-select" id="maintenanceStatusFilter" aria-label="Filter maintenance by status">
                             <option value="">All statuses</option>
-                            @foreach (['pending', 'scheduled', 'in progress', 'completed', 'cancelled'] as $status)
+                            @foreach (['pending', 'scheduled', 'in progress', 'completed'] as $status)
                                 <option value="{{ $status }}">{{ ucfirst($status) }}</option>
                             @endforeach
                         </select>
@@ -634,7 +634,7 @@
                 </div>
                 <div class="admin-table-wrap">
                     <table class="admin-table maintenance-table" id="maintenance-table">
-                        <thead><tr><th>Maintenance</th><th>Source / Room</th><th>Priority</th><th>Status</th><th>Assigned to</th><th>Scheduled</th><th>Est. / Actual cost</th><th>Action</th></tr></thead>
+                        <thead><tr><th>Maintenance</th><th>Source / Room</th><th>Status</th><th>Scheduled</th><th>Actual cost</th><th>Action</th></tr></thead>
                         <tbody>
                             @forelse ($maintenance as $item)
                                 @php
@@ -644,7 +644,6 @@
                                         $item->admin_notes,
                                         $item->tenant_name,
                                         $item->room_number ? 'room '.$item->room_number : null,
-                                        $item->assigned_to,
                                         $item->complaint_id ? 'complaint #'.$item->complaint_id : 'standalone',
                                     ])));
                                 @endphp
@@ -658,15 +657,13 @@
                                             <span class="table-secondary-text">Standalone</span>
                                         @endif
                                     </td>
-                                    <td><span class="admin-status admin-status-{{ $item->maintenance_priority ?: 'pending' }}">{{ ucfirst($item->maintenance_priority ?: 'Not set') }}</span></td>
                                     <td><span class="admin-status admin-status-{{ str_replace(' ', '-', $item->maintenance_status ?: 'pending') }}">{{ ucfirst($item->maintenance_status ?: 'Not created') }}</span></td>
-                                    <td>{{ $item->assigned_to ?: 'Unassigned' }}</td>
                                     <td>{{ $item->scheduled_at ? \Carbon\Carbon::parse($item->scheduled_at)->format('M j, Y g:i A') : 'Not scheduled' }}</td>
-                                    <td><span class="table-primary-text">&#8369;{{ number_format((float) ($item->actual_cost ?? 0), 2) }}</span><span class="table-secondary-text">Est. &#8369;{{ number_format((float) ($item->estimated_cost ?? 0), 2) }}</span></td>
+                                    <td><span class="table-primary-text">&#8369;{{ number_format((float) ($item->actual_cost ?? 0), 2) }}</span></td>
                                     <td class="inquiry-actions-cell"><div class="inquiry-action-group"><button class="btn btn-sm inquiry-view-button inquiry-action-button" type="button" data-bs-toggle="modal" data-bs-target="#maintenanceModal{{ $item->maintenance_id }}"><i class="bi bi-pencil-square" aria-hidden="true"></i><span>Manage</span></button></div></td>
                                 </tr>
                             @empty
-                                <tr><td colspan="8"><div class="empty-state"><p>No maintenance records found.</p></div></td></tr>
+                                <tr><td colspan="6"><div class="empty-state"><p>No maintenance records found.</p></div></td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -757,15 +754,15 @@
 
             <section class="dashboard-card dashboard-grid" data-dashboard-view="billing-history">
                 <div class="card-heading">
-                    <div><span class="dashboard-kicker">PAID BILLINGS</span>
-                        <h2>Paid billing history</h2>
+                    <div><span class="dashboard-kicker">Transaction History</span>
+                        <h2>Transactions</h2>
                     </div>
                     <div class="directory-actions">
                         <label class="dashboard-search" for="paidHistorySearch"><i class="bi bi-search"
-                                aria-hidden="true"></i><span class="visually-hidden">Search paid billing history</span><input
+                                aria-hidden="true"></i><span class="visually-hidden">Search paid transaction history</span><input
                                 id="paidHistorySearch" type="search" placeholder="Search tenant name"
                                 data-list-search="paid-billing-history-table"></label>
-                        <select class="form-select" id="paidHistoryMonth" aria-label="Filter paid billing history by month">
+                        <select class="form-select" id="paidHistoryMonth" aria-label="Filter paid transaction history by month">
                             <option value="">All months</option>
                             @foreach ($transactionLogs->map(fn (object $transaction) => \Carbon\Carbon::parse($transaction->transaction_date)->format('Y-m'))->unique()->sortDesc() as $month)
                                 <option value="{{ $month }}">{{ \Carbon\Carbon::createFromFormat('Y-m', $month)->format('F Y') }}</option>
@@ -781,6 +778,7 @@
                                 <th>Room</th>
                                 <th>Transaction date</th>
                                 <th>Amount paid</th>
+                                <th>Reference number</th>
                                 <th>Details</th>
                             </tr>
                         </thead>
@@ -793,11 +791,12 @@
                                     <td>Room {{ $transaction->room_number ?: '—' }}</td>
                                     <td>{{ \Carbon\Carbon::parse($transaction->transaction_date)->format('M j, Y g:i A') }}</td>
                                     <td>₱{{ number_format($transaction->amount, 2) }}</td>
+                                    <td>{{ $transaction->reference_number ?: '—' }}</td>
                                     <td><span class="table-secondary-text">{{ $transaction->message ?: 'Payment transaction' }}</span></td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5">
+                                    <td colspan="6">
                                         <div class="empty-state">
                                             <i class="bi bi-clock-history" aria-hidden="true"></i>
                                             <p>No payment transactions found.</p>

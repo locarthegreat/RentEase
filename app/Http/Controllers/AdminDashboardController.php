@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Inquiry;
 use App\Services\PayMongoPaymentStatusService;
 use App\Support\BillingCycleCalculator;
+use App\Support\RevenueTransactionAmounts;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +70,7 @@ class AdminDashboardController extends Controller
         $billings = $billingQuery()
             ->orderByDesc('billings.billing_date')
             ->get();
-        $transactionLogs = DB::table('transaction_log')
+        $transactionLogs = RevenueTransactionAmounts::annotate(DB::table('transaction_log')
             ->leftJoin('tenants', 'tenants.tenant_id', '=', 'transaction_log.tenant_id')
             ->leftJoin('rooms', 'rooms.room_id', '=', 'tenants.room_id')
             ->leftJoin('billings', 'billings.billing_id', '=', 'transaction_log.billing_id')
@@ -81,9 +82,10 @@ class AdminDashboardController extends Controller
             )
             ->orderByDesc('transaction_log.transaction_date')
             ->orderByDesc('transaction_log.t_id')
-            ->get();
+            ->get());
         $advancePayments = DB::table('advance_payments')
             ->join('tenants', 'tenants.tenant_id', '=', 'advance_payments.tenant_id')
+            ->where('advance_payments.amount', '<>', 0)
             ->select('advance_payments.*', 'tenants.tenant_name')
             ->orderByDesc('advance_payments.payment_date')
             ->paginate(10, ['*'], 'advance_payment_page')
@@ -112,13 +114,10 @@ class AdminDashboardController extends Controller
                     'complaints.sent_at',
                     'tenants.tenant_name',
                     'rooms.room_number',
-                    'maintenance.priority as maintenance_priority',
                     'maintenance.maintenance_status',
-                    'maintenance.assigned_to',
                     'maintenance.scheduled_at',
                     'maintenance.started_at',
                     'maintenance.completed_at',
-                    'maintenance.estimated_cost',
                     'maintenance.actual_cost',
                     'maintenance.admin_notes',
                     'maintenance.created_at',
@@ -133,7 +132,7 @@ class AdminDashboardController extends Controller
             ->keyBy('complaint_id');
         $unassignedComplaints = $complaints
             ->filter(fn (object $complaint): bool => ! $maintenanceByComplaint->has($complaint->complaint_id)
-                && strtolower((string) $complaint->status) !== 'rejected')
+                && ! in_array(strtolower((string) $complaint->status), ['resolved', 'rejected'], true))
             ->values();
         $openMaintenanceCount = $maintenance
             ->whereIn('maintenance_status', ['pending', 'scheduled', 'in progress'])
@@ -161,7 +160,7 @@ class AdminDashboardController extends Controller
             + (float) $billing->water_bill
             + (float) $billing->electricity_bill
             + (float) $billing->others);
-        $paidTotal = $billings->sum('amount_paid');
+        $paidTotal = (float) $transactionLogs->sum('revenue_amount');
         $revenueBillings = $billings
             ->filter(fn (object $billing): bool => (float) $billing->amount_paid > 0 && $billing->last_pay_date !== null)
             ->values();
@@ -246,7 +245,7 @@ class AdminDashboardController extends Controller
         $periodExpectedRevenue = (float) $periodBillings->sum(fn (object $billing): float => (float) $billing->rent_amount + (float) $billing->water_bill + (float) $billing->electricity_bill + (float) $billing->others);
         $periodCollectedRevenue = (float) $transactionLogs
             ->filter(fn (object $transaction): bool => $inPeriod($transaction->transaction_date, $periodStart, $periodEnd))
-            ->sum('amount');
+            ->sum('revenue_amount');
         $completedMaintenance = $maintenance
             ->filter(fn (object $item): bool => strtolower((string) $item->maintenance_status) === 'completed')
             ->map(function (object $item): object {
@@ -261,14 +260,11 @@ class AdminDashboardController extends Controller
         $periodMaintenanceTotal = (float) $periodMaintenanceRecords->sum('actual_cost');
         $periodMaintenanceCount = $periodMaintenanceRecords->count();
         $totalCompletedMaintenanceCost = (float) $completedMaintenance->sum('actual_cost');
-        $totalEstimatedMaintenanceCost = (float) $maintenance
-            ->filter(fn (object $item): bool => strtolower((string) $item->maintenance_status) !== 'cancelled')
-            ->sum('estimated_cost');
         $netRevenue = $periodCollectedRevenue - $periodMaintenanceTotal;
         $allTimeNetRevenue = (float) $paidTotal - $totalCompletedMaintenanceCost;
         $previousPeriodRevenue = (float) $transactionLogs
             ->filter(fn (object $transaction): bool => $inPeriod($transaction->transaction_date, $previousPeriodStart, $previousPeriodEnd))
-            ->sum('amount');
+            ->sum('revenue_amount');
         $periodRevenueChange = $previousPeriodRevenue > 0 ? (($periodCollectedRevenue - $previousPeriodRevenue) / $previousPeriodRevenue) * 100 : null;
         $periodOutstandingTotal = (float) $periodBillings->sum(fn (object $billing): float => max(0, (float) $billing->rent_amount + (float) $billing->water_bill + (float) $billing->electricity_bill + (float) $billing->others - (float) $billing->amount_paid));
         $periodOverdueBillings = $periodBillings->where('status', 'overdue');
@@ -279,8 +275,8 @@ class AdminDashboardController extends Controller
         $collectionRate = $periodExpectedRevenue > 0 ? ($periodCollectedRevenue / $periodExpectedRevenue) * 100 : null;
         $thisMonthTransactions = $transactionLogs->filter(fn (object $transaction): bool => $transaction->transaction_date !== null && Carbon::parse($transaction->transaction_date)->isSameMonth($today));
         $lastMonthTransactions = $transactionLogs->filter(fn (object $transaction): bool => $transaction->transaction_date !== null && Carbon::parse($transaction->transaction_date)->isSameMonth($today->copy()->subMonth()));
-        $thisMonthRevenue = (float) $thisMonthTransactions->sum('amount');
-        $lastMonthRevenue = (float) $lastMonthTransactions->sum('amount');
+        $thisMonthRevenue = (float) $thisMonthTransactions->sum('revenue_amount');
+        $lastMonthRevenue = (float) $lastMonthTransactions->sum('revenue_amount');
         $monthlyRevenueChange = $lastMonthRevenue > 0
             ? (($thisMonthRevenue - $lastMonthRevenue) / $lastMonthRevenue) * 100
             : null;
@@ -291,7 +287,7 @@ class AdminDashboardController extends Controller
         $monthlyRevenue = $trendMonths->map(function (Carbon $month) use ($transactionLogs, $completedMaintenance, $allTenants, $spansMultipleYears): array {
             $revenue = (float) $transactionLogs
                 ->filter(fn (object $transaction): bool => $transaction->transaction_date !== null && Carbon::parse($transaction->transaction_date)->isSameMonth($month))
-                ->sum('amount');
+                ->sum('revenue_amount');
             $maintenanceCost = (float) $completedMaintenance
                 ->filter(fn (object $item): bool => Carbon::parse($item->effective_completed_at)->isSameMonth($month))
                 ->sum('actual_cost');
@@ -366,14 +362,16 @@ class AdminDashboardController extends Controller
         $occupiedBedCount = (int) $rooms->sum('tenants_count');
         $vacantBedCount = max(0, $totalBedCount - $occupiedBedCount);
         $vacantBedPercentage = $totalBedCount > 0 ? ($vacantBedCount / $totalBedCount) * 100 : 0;
-        $revenueByYear = $revenueBillings
-            ->groupBy(fn (object $billing): string => Carbon::parse($billing->last_pay_date)->format('Y'))
-            ->map(fn ($yearBillings): float => (float) $yearBillings->sum('amount_paid'))
+        $revenueByYear = $transactionLogs
+            ->filter(fn (object $transaction): bool => $transaction->transaction_date !== null && $transaction->revenue_amount > 0)
+            ->groupBy(fn (object $transaction): string => Carbon::parse($transaction->transaction_date)->format('Y'))
+            ->map(fn ($yearTransactions): float => (float) $yearTransactions->sum('revenue_amount'))
             ->sortKeysDesc();
         $currentYear = (int) $today->format('Y');
         $earliestDataYear = collect()
             ->merge($billings->pluck('billing_date'))
             ->merge($billings->pluck('last_pay_date'))
+            ->merge($transactionLogs->pluck('transaction_date'))
             ->merge($completedMaintenance->pluck('effective_completed_at'))
             ->merge($allTenants->pluck('move_in_date'))
             ->filter()
@@ -396,7 +394,7 @@ class AdminDashboardController extends Controller
         $revenuePeriodLabel = $revenuePeriodStart->format('F Y');
         $revenuePeriodCollected = (float) $transactionLogs
             ->filter(fn (object $transaction): bool => $inPeriod($transaction->transaction_date, $revenuePeriodStart, $revenuePeriodEnd))
-            ->sum('amount');
+            ->sum('revenue_amount');
         $revenuePeriodMaintenanceRecords = $completedMaintenance
             ->filter(fn (object $item): bool => $inPeriod($item->effective_completed_at, $revenuePeriodStart, $revenuePeriodEnd));
         $revenuePeriodMaintenanceTotal = (float) $revenuePeriodMaintenanceRecords->sum('actual_cost');
@@ -409,14 +407,16 @@ class AdminDashboardController extends Controller
             ->filter(fn (object $item): bool => Carbon::parse($item->effective_completed_at)->format('Y') === $selectedRevenueYear)
             ->sum('actual_cost');
         $selectedYearNetRevenue = (float) $selectedYearBillings->sum('amount_paid') - $selectedYearMaintenanceTotal;
-        $selectedYearMonthlyRevenue = collect(range(1, 12))->map(function (int $monthNumber) use ($selectedYearBillings, $selectedRevenueYear): array {
+        $selectedYearMonthlyRevenue = collect(range(1, 12))->map(function (int $monthNumber) use ($transactionLogs, $selectedRevenueYear): array {
             $month = Carbon::create((int) $selectedRevenueYear, $monthNumber, 1);
 
             return [
                 'label' => $month->format('M'),
-                'amount' => (float) $selectedYearBillings
-                    ->filter(fn (object $billing): bool => Carbon::parse($billing->last_pay_date)->month === $monthNumber)
-                    ->sum('amount_paid'),
+                'amount' => (float) $transactionLogs
+                    ->filter(fn (object $transaction): bool => $transaction->transaction_date !== null
+                        && Carbon::parse($transaction->transaction_date)->year === (int) $selectedRevenueYear
+                        && Carbon::parse($transaction->transaction_date)->month === $monthNumber)
+                    ->sum('revenue_amount'),
             ];
         });
 
@@ -477,7 +477,6 @@ class AdminDashboardController extends Controller
             'periodMaintenanceTotal' => $periodMaintenanceTotal,
             'periodMaintenanceCount' => $periodMaintenanceCount,
             'totalCompletedMaintenanceCost' => $totalCompletedMaintenanceCost,
-            'totalEstimatedMaintenanceCost' => $totalEstimatedMaintenanceCost,
             'netRevenue' => $netRevenue,
             'allTimeNetRevenue' => $allTimeNetRevenue,
             'periodExpectedRevenue' => $periodExpectedRevenue,

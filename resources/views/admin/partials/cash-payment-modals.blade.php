@@ -1,13 +1,15 @@
 <div class="modal fade billing-modal" id="cashPaymentModal" tabindex="-1" aria-labelledby="cashPaymentModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form class="modal-content" method="POST" action="{{ route('admin.billings.cash-payment') }}">
+        <form class="modal-content" method="POST" action="{{ route('admin.billings.cash-payment') }}"
+            data-confirm-payment="cash">
             @csrf
+            <input type="hidden" name="form_context" value="cash-payments">
             <div class="modal-header billing-modal-header">
                 <div>
                     <span class="dashboard-kicker">CASH COLLECTION</span>
                     <h2 class="modal-title fs-5" id="cashPaymentModalLabel">Record cash payment</h2>
-                    <p>Select the tenant billing being paid and enter the cash received.</p>
+                    <p>Select a billing and pay with advance credit, cash, or both.</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -49,12 +51,13 @@
                     <label class="form-check-label" for="use_cash_advance_payment">Use advance payment credit</label>
                 </div>
                 <div class="mt-2">
-                    <label class="form-label" for="cash_advance_amount">Advance credit available</label>
+                    <label class="form-label" for="cash_advance_amount">Advance credit to apply</label>
                     <div class="input-group">
                         <span class="input-group-text">₱</span>
                         <input class="form-control @error('advance_amount') is-invalid @enderror"
                             id="cash_advance_amount" name="advance_amount" type="number" min="0" step="0.01"
-                            max="0" value="{{ old('advance_amount', 0) }}" disabled>
+                            max="0" value="{{ old('advance_amount', 0) }}"
+                            @disabled(old('use_advance_payment') !== '1')>
                     </div>
                     @error('advance_amount')
                         <div class="invalid-feedback d-block">{{ $message }}</div>
@@ -84,8 +87,10 @@
 <div class="modal fade billing-modal" id="advancePaymentModal" tabindex="-1" aria-labelledby="advancePaymentModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content" method="POST" action="{{ route('admin.advance-payments.store') }}">
+        <form class="modal-content" method="POST" action="{{ route('admin.advance-payments.store') }}"
+            data-confirm-payment="advance">
             @csrf
+            <input type="hidden" name="form_context" value="advance-payments">
             <div class="modal-header billing-modal-header">
                 <div>
                     <span class="dashboard-kicker">CASH COLLECTION</span>
@@ -114,8 +119,11 @@
                         <div class="input-group">
                             <span class="input-group-text">₱</span>
                             <input class="form-control @error('amount') is-invalid @enderror" id="advance_amount" name="amount"
-                                type="number" min="10" step="10" value="{{ old('amount') }}" required>
+                                type="number" min="0.01" step="0.01" value="{{ old('amount') }}" required>
                         </div>
+                        @error('amount')
+                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                        @enderror
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label" for="advance_payment_date">Payment date</label>
@@ -123,9 +131,6 @@
                             name="payment_date" type="date" value="{{ old('payment_date', now()->toDateString()) }}" required>
                     </div>
                 </div>
-                @error('amount')
-                    <div class="invalid-feedback d-block">{{ $message }}</div>
-                @enderror
                 @error('payment_date')
                     <div class="invalid-feedback d-block">{{ $message }}</div>
                 @enderror

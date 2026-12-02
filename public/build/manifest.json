@@ -36,7 +36,7 @@
     "src": "node_modules/bootstrap-icons/font/fonts/bootstrap-icons.woff2"
   },
   "resources/css/admin.css": {
-    "file": "assets/admin-B5UHmkhF.css",
+    "file": "assets/admin-D0bbvwM2.css",
     "name": "admin",
     "names": [
       "admin.css"
@@ -75,7 +75,7 @@
     ]
   },
   "resources/css/dashboard.css": {
-    "file": "assets/dashboard-B3hW5Y4W.css",
+    "file": "assets/dashboard-Bb8Gc6CE.css",
     "name": "dashboard",
     "names": [
       "dashboard.css"
@@ -119,7 +119,7 @@
     "isEntry": true
   },
   "resources/css/theme.css": {
-    "file": "assets/theme-DvEZUElD.css",
+    "file": "assets/theme-ChcNnqTL.css",
     "name": "theme",
     "names": [
       "theme.css"
@@ -128,13 +128,13 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-BVjOq24y.js",
+    "file": "assets/app-Dk18DGhG.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true
   },
   "resources/js/auth.js": {
-    "file": "assets/auth-CwLOVdVy.js",
+    "file": "assets/auth-C6wgR_UN.js",
     "name": "auth",
     "src": "resources/js/auth.js",
     "isEntry": true,
@@ -144,7 +144,7 @@
     ]
   },
   "resources/js/dashboard.js": {
-    "file": "assets/dashboard-CX6qJSWQ.js",
+    "file": "assets/dashboard--4qui3kA.js",
     "name": "dashboard",
     "src": "resources/js/dashboard.js",
     "isEntry": true,
@@ -154,7 +154,7 @@
     ]
   },
   "resources/js/landing.js": {
-    "file": "assets/landing-BoSqDlL7.js",
+    "file": "assets/landing-DLWG_pU-.js",
     "name": "landing",
     "src": "resources/js/landing.js",
     "isEntry": true,

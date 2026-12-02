@@ -57,7 +57,7 @@
     <div class="col-md-4"><label class="form-label" for="tenant_age{{ $suffix }}">Age</label><input
             class="form-control" id="tenant_age{{ $suffix }}" name="tenant_age" type="number" min="18"
             max="100" value="{{ old('tenant_age', $tenant?->tenant_age) }}" required></div>
-    <div class="col-md-4"><label class="form-label" for="tenant_gender{{ $suffix }}">Gender</label><select
+    <div class="col-md-4"><label class="form-label" for="tenant_gender{{ $suffix }}">Sex</label><select
             class="form-select" id="tenant_gender{{ $suffix }}" name="tenant_gender" required data-tenant-gender>
             <option value="">Choose...</option>
             <option value="Male" @selected(old('tenant_gender', $tenant?->tenant_gender) === 'Male')>Male</option>

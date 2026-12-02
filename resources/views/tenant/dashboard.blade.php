@@ -38,6 +38,12 @@
     data-validation-view="{{ $reopenView }}"
     data-validation-modal="{{ $reopenModal }}">
     @include('components.flash-alerts')
+    @if (session()->has('payment_status_check'))
+        <div hidden
+            data-payment-status-check
+            data-url="{{ route('tenant.payments.check-status', ['paymentId' => session('payment_status_check')]) }}"
+            data-csrf-token="{{ csrf_token() }}"></div>
+    @endif
     @include('components.loading-screen')
     <div class="dashboard-shell">
         <aside class="dashboard-sidebar" id="tenantSidebar" data-dashboard-sidebar>
@@ -251,8 +257,22 @@
                                         + (float) $billing->water_bill
                                         + (float) $billing->electricity_bill
                                         + (float) $billing->others);
+                                    $hasOverdueBilling = $monthBillings->contains(fn ($billing) => strtolower((string) $billing->status) === 'overdue');
+                                    $hasUnpaidBilling = $monthBillings->contains(fn ($billing) => (float) $billing->amount_paid <= 0
+                                        && (float) $billing->amount_paid < (float) $billing->rent_amount
+                                            + (float) $billing->water_bill
+                                            + (float) $billing->electricity_bill
+                                            + (float) $billing->others);
+                                    $hasPartialBilling = $monthBillings->contains(fn ($billing) => (float) $billing->amount_paid > 0
+                                        && (float) $billing->amount_paid < (float) $billing->rent_amount
+                                            + (float) $billing->water_bill
+                                            + (float) $billing->electricity_bill
+                                            + (float) $billing->others);
+                                    $monthBillingStatus = $hasOverdueBilling
+                                        ? 'overdue'
+                                        : ($hasUnpaidBilling ? 'unpaid' : ($hasPartialBilling ? 'partial' : 'paid'));
                                 @endphp
-                                <details class="tenant-billing-month" @if ($loop->first) open @endif>
+                                <details class="tenant-billing-month tenant-billing-month-status-{{ $monthBillingStatus }}" @if ($loop->first) open @endif>
                                     <summary>
                                         <span class="tenant-billing-month-name">
                                             <strong>{{ \Carbon\Carbon::parse($month.'-01')->format('F Y') }}</strong>
@@ -268,8 +288,13 @@
                                                     + (float) $billing->electricity_bill
                                                     + (float) $billing->others;
                                                 $billingBalance = max(0, $billingTotal - (float) $billing->amount_paid);
+                                                $billingColorStatus = strtolower((string) $billing->status) === 'overdue'
+                                                    ? 'overdue'
+                                                    : ($billingBalance <= 0
+                                                        ? 'paid'
+                                                        : ((float) $billing->amount_paid <= 0 ? 'unpaid' : 'partial'));
                                             @endphp
-                                            <section class="tenant-billing-month-statement">
+                                            <section class="tenant-billing-month-statement tenant-billing-{{ $billingColorStatus }}">
                                                 <div class="tenant-bill-overview">
                                                     <div>
                                                         <span class="tenant-bill-label">BILLING #{{ $billing->billing_id }}</span>
@@ -297,12 +322,6 @@
                                 </details>
                             @endforeach
                         </div>
-                        @if ($openBillings->isNotEmpty())
-                            <button class="tenant-billing-pay-button" type="button" data-bs-toggle="modal"
-                                data-bs-target="#payBillModal">
-                                <i class="bi bi-wallet2" aria-hidden="true"></i> Pay an outstanding bill
-                            </button>
-                        @endif
                     @else
                         <div class="empty-state"><i class="bi bi-bar-chart" aria-hidden="true"></i>
                             <p>No billing data available yet.</p>
@@ -360,7 +379,20 @@
                     <div class="card-heading">
                         <div><span class="dashboard-kicker">ACCOUNT ACTIVITY</span>
                             <h2>Payment history</h2>
-                        </div><i class="bi bi-wallet2 card-icon" aria-hidden="true"></i>
+                        </div>
+                        <div class="tenant-payment-history-controls">
+                            <label class="tenant-payment-history-filter">
+                                <span class="visually-hidden">Filter payment history by status</span>
+                                <select class="form-select" id="paymentHistoryStatusFilter" aria-label="Filter payment history by status">
+                                    <option value="">All payments</option>
+                                    <option value="failed">Error / failed</option>
+                                    <option value="pending">Pending</option>
+                                    <option value="paid">Success / paid</option>
+                                    <option value="cancelled">Cancelled / expired</option>
+                                </select>
+                            </label>
+                            <i class="bi bi-wallet2 card-icon" aria-hidden="true"></i>
+                        </div>
                     </div>
                     <div class="payment-summary tenant-payment-summary">
                         <div class="payment-summary-item tenant-payment-summary-item">
@@ -379,27 +411,32 @@
                             <strong>₱{{ number_format($advancePayments, 2) }}</strong>
                         </div>
                     </div>
-                    @if ($transactionLogs->isNotEmpty())
-                        <div class="payment-list">
-                            @foreach ($transactionLogs as $transaction)
-                                <div class="payment-row tenant-payment-row">
+                    @if ($paymentHistory->isNotEmpty())
+                        <div class="payment-list" id="tenant-payment-history-list">
+                            @foreach ($paymentHistory as $transaction)
+                                <div class="payment-row tenant-payment-row"
+                                    data-payment-history-status="{{ $transaction->payment_status }}">
                                     <div class="payment-row-text">
                                         <span class="tenant-payment-period-label">{{ $transaction->billing_date ? 'Billing period' : 'Transaction' }}</span>
                                         <strong>{{ $transaction->billing_date ? \Carbon\Carbon::parse($transaction->billing_date)->format('F Y') : 'Payment transaction' }}</strong>
                                         <small>{{ \Carbon\Carbon::parse($transaction->transaction_date)->format('M j, Y g:i A') }}</small>
-                                        <span class="tenant-payment-charges">{{ $transaction->message ?: 'Payment recorded.' }}</span>
+                                        <span class="tenant-payment-charges">{{ $transaction->message }}</span>
+                                        @if ($transaction->reference_number)
+                                            <small>Reference number: {{ $transaction->reference_number }}</small>
+                                        @endif
                                     </div>
                                     <div class="payment-row-amount">
-                                        <small>Amount paid</small>
+                                        <small>{{ $transaction->payment_status === 'paid' ? 'Amount paid' : 'Attempted amount' }}</small>
                                         <strong>₱{{ number_format($transaction->amount, 2) }}</strong>
                                     </div>
-                                    <span class="payment-status payment-status-paid">Paid</span>
+                                    <span class="payment-status {{ $transaction->payment_status_class }}">{{ $transaction->payment_status_label }}</span>
                                 </div>
                             @endforeach
                         </div>
+                        <p class="tenant-payment-history-empty" data-payment-history-empty hidden>No payments match this status.</p>
                     @else
                         <div class="empty-state"><i class="bi bi-wallet2" aria-hidden="true"></i>
-                            <p>No bills with recorded payments yet.</p>
+                            <p>No payment transactions yet.</p>
                         </div>
                     @endif
                 </article>
@@ -442,6 +479,13 @@
             </section>
 
         </main>
+        @if ($openBillings->isNotEmpty())
+            <button class="fab-compose tenant-billing-pay-fab" type="button" data-bs-toggle="modal"
+                data-bs-target="#payBillModal" aria-label="Pay outstanding balance"
+                title="Pay outstanding balance" hidden>
+                <i class="bi bi-wallet2" aria-hidden="true"></i>
+            </button>
+        @endif
     </div>
     @include('tenant.partials.complaint-modal')
     @include('tenant.partials.complaint-details-modal')

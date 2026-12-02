@@ -69,11 +69,8 @@ class AdminMaintenanceController extends Controller
     private function rules(): array
     {
         return [
-            'priority' => ['required', 'in:low,medium,high,urgent'],
-            'maintenance_status' => ['required', 'in:pending,scheduled,in progress,completed,cancelled'],
-            'assigned_to' => ['nullable', 'string', 'max:100'],
+            'maintenance_status' => ['required', 'in:pending,scheduled,in progress,completed'],
             'scheduled_at' => ['nullable', 'date'],
-            'estimated_cost' => ['required', 'numeric', 'min:0'],
             'actual_cost' => ['required', 'numeric', 'min:0'],
             'admin_notes' => ['nullable', 'string', 'max:5000'],
         ];
@@ -82,11 +79,8 @@ class AdminMaintenanceController extends Controller
     private function maintenanceValues(array $validated, ?object $existing, Carbon $now): array
     {
         $maintenance = [
-            'priority' => $validated['priority'],
             'maintenance_status' => $validated['maintenance_status'],
-            'assigned_to' => blank($validated['assigned_to'] ?? null) ? null : $validated['assigned_to'],
             'scheduled_at' => blank($validated['scheduled_at'] ?? null) ? null : Carbon::parse($validated['scheduled_at'])->format('Y-m-d H:i:s'),
-            'estimated_cost' => $validated['estimated_cost'],
             'actual_cost' => $validated['actual_cost'],
             'admin_notes' => blank($validated['admin_notes'] ?? null) ? null : $validated['admin_notes'],
             'updated_at' => $now,

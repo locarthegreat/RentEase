@@ -17,6 +17,7 @@ class AdvancePaymentMail extends Mailable
         public object $tenant,
         public float $amount,
         public string $paymentDate,
+        public string $referenceNumber,
     ) {}
 
     public function envelope(): Envelope

@@ -1212,6 +1212,8 @@
     outline-offset: 3px;
 }
 
+.tenant-billing-pay-fab[hidden] { display: none; }
+
 @media (max-width: 460px) {
     .fab-compose {
         bottom: 18px;
@@ -1614,6 +1616,35 @@
 .payment-status-overdue {
     background: rgba(167, 98, 88, 0.12);
     color: var(--red);
+}
+
+.payment-status-failed {
+    background: rgba(167, 98, 88, 0.12);
+    color: var(--red);
+}
+
+.payment-status-pending,
+.payment-status-cancelled {
+    background: #fdf1d8;
+    color: #8a5a0b;
+}
+
+.tenant-payment-history-controls {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+}
+
+.tenant-payment-history-filter {
+    margin: 0;
+    min-width: 160px;
+}
+
+.tenant-payment-history-empty {
+    color: var(--dashboard-muted);
+    display: block;
+    font-size: 0.8rem;
+    margin: 12px 0 0;
 }
 
 @media (max-width: 460px) {
@@ -2091,12 +2122,43 @@
 .tenant-billing-month > summary::-webkit-details-marker { display: none; }
 .tenant-billing-month > summary::after { color: var(--green); content: "+"; font-size: 1rem; font-weight: 700; }
 .tenant-billing-month[open] > summary::after { content: "-"; }
+.tenant-billing-month-status-unpaid,
+.tenant-billing-month-status-overdue { border-color: rgba(167, 98, 88, .55); }
+.tenant-billing-month-status-unpaid > summary,
+.tenant-billing-month-status-overdue > summary { background: rgba(167, 98, 88, .17); }
+.tenant-billing-month-status-unpaid > summary::after,
+.tenant-billing-month-status-unpaid .tenant-billing-month-total,
+.tenant-billing-month-status-overdue > summary::after,
+.tenant-billing-month-status-overdue .tenant-billing-month-total { color: var(--red); }
+.tenant-billing-month-status-partial { border-color: rgba(238, 203, 87, .55); }
+.tenant-billing-month-status-partial > summary { background: rgba(238, 203, 87, .15); }
+.tenant-billing-month-status-partial > summary::after,
+.tenant-billing-month-status-partial .tenant-billing-month-total { color: var(--yellow); }
+.tenant-billing-month-status-paid { border-color: rgba(82, 198, 141, .48); }
+.tenant-billing-month-status-paid > summary { background: rgba(82, 198, 141, .13); }
+.tenant-billing-month-status-paid > summary::after,
+.tenant-billing-month-status-paid .tenant-billing-month-total { color: var(--green); }
 .tenant-billing-month-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .tenant-billing-month-name strong { color: var(--dashboard-text); font-size: .8rem; }
 .tenant-billing-month-name small { color: var(--dashboard-muted); font-size: .66rem; }
 .tenant-billing-month-total { color: var(--green); font-size: .8rem; font-weight: 700; white-space: nowrap; }
 .tenant-billing-month-content { padding: 12px; }
 .tenant-billing-month-statement + .tenant-billing-month-statement { border-top: 1px solid var(--dashboard-line); margin-top: 14px; padding-top: 14px; }
+.tenant-billing-month-statement.tenant-billing-unpaid,
+.tenant-billing-month-statement.tenant-billing-overdue { background: rgba(167, 98, 88, .04); border: 1px solid rgba(167, 98, 88, .38); border-left: 4px solid var(--red); border-radius: 12px; padding: 12px; }
+.tenant-billing-unpaid .tenant-bill-overview,
+.tenant-billing-overdue .tenant-bill-overview { background: rgba(167, 98, 88, .08); border-color: rgba(167, 98, 88, .3); }
+.tenant-billing-unpaid .tenant-bill-total > strong,
+.tenant-billing-unpaid .tenant-bill-settlement > div:last-child strong,
+.tenant-billing-overdue .tenant-bill-total > strong,
+.tenant-billing-overdue .tenant-bill-settlement > div:last-child strong { color: var(--red); }
+.tenant-billing-unpaid .billing-status,
+.tenant-billing-overdue .billing-status { background: rgba(167, 98, 88, .14); color: var(--red); }
+.tenant-billing-month-statement.tenant-billing-partial { background: rgba(238, 203, 87, .04); border: 1px solid rgba(238, 203, 87, .35); border-left: 4px solid var(--yellow); border-radius: 12px; padding: 12px; }
+.tenant-billing-partial .tenant-bill-overview { background: rgba(238, 203, 87, .08); border-color: rgba(238, 203, 87, .3); }
+.tenant-billing-partial .tenant-bill-total > strong,
+.tenant-billing-partial .tenant-bill-settlement > div:last-child strong { color: var(--yellow); }
+.tenant-billing-partial .billing-status { background: rgba(238, 203, 87, .14); color: var(--yellow); }
 
 @media (max-width: 900px) {
     .tenant-overview-grid { grid-template-columns: minmax(0, 1fr); }
@@ -2553,6 +2615,21 @@
 }
 
 @media (max-width: 600px) {
+    .tenant-payment-card .card-heading {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .tenant-payment-history-controls {
+        flex: 1 1 100%;
+        justify-content: space-between;
+    }
+
+    .tenant-payment-history-filter {
+        flex: 1;
+        min-width: 0;
+    }
+
     .tenant-payment-row {
         grid-template-columns: minmax(0, 1fr) auto;
     }

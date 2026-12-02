@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -51,7 +52,11 @@ class PayMongoPaymentStatusService
             if ($confirmed) {
                 $paymentMethod = $this->paymentMethod($paidPayment);
                 $this->recordTransactionLog($payment, $paymentMethod);
-                $this->paymentReceiptService->send($payment->billing_id, (float) $payment->amount);
+                $this->paymentReceiptService->send(
+                    $payment->billing_id,
+                    (float) $payment->amount,
+                    $payment->reference_number,
+                );
             }
 
             return $confirmed;
@@ -65,7 +70,7 @@ class PayMongoPaymentStatusService
         }
     }
 
-    private function recordTransactionLog(object $payment, string $paymentMethod): void
+    public function recordTransactionLog(object $payment, string $paymentMethod, ?string $referenceNumber = null): void
     {
         $billing = DB::table('billings')
             ->where('billing_id', $payment->billing_id)
@@ -86,27 +91,37 @@ class PayMongoPaymentStatusService
                 'amount_paid' => $paidAfterTransaction,
                 'last_pay_date' => now()->toDateString(),
                 'payment_method' => $paymentMethod,
-                'status' => $paidAfterTransaction >= $total ? 'paid' : 'partial',
+                'status' => $this->billingStatus($paidAfterTransaction, $total, $billing->billing_date),
+            ]);
+        } else {
+            DB::table('billings')->where('billing_id', $payment->billing_id)->update([
+                'status' => $this->billingStatus($paidAfterTransaction, $total, $billing->billing_date),
             ]);
         }
         $kind = $paidAfterTransaction >= $total ? 'Full' : 'Partial';
         $method = $paymentMethod ?: 'paymongo';
         $message = $kind.' payment received through '.$method.'.';
+        $referenceNumber ??= $payment->reference_number ?? null;
 
-        $exists = DB::table('transaction_log')
+        $transactionLogQuery = DB::table('transaction_log')
             ->where('tenant_id', $payment->tenant_id)
             ->where('billing_id', $payment->billing_id)
             ->where('amount', (float) $payment->amount)
-            ->where('message', $message)
-            ->exists();
+            ->where('message', $message);
+        if ($referenceNumber === null) {
+            $transactionLogQuery->whereNull('reference_number');
+        } else {
+            $transactionLogQuery->where('reference_number', $referenceNumber);
+        }
 
-        if (! $exists) {
+        if (! $transactionLogQuery->exists()) {
             DB::table('transaction_log')->insert([
                 'tenant_id' => $payment->tenant_id,
                 'billing_id' => $payment->billing_id,
                 'amount' => $payment->amount,
-                'transaction_date' => now(),
+                'transaction_date' => $payment->paid_at ?? now(),
                 'message' => $message,
+                'reference_number' => $referenceNumber,
             ]);
         }
     }
@@ -124,5 +139,22 @@ class PayMongoPaymentStatusService
             'qrph' => 'qrph',
             default => 'paymongo',
         };
+    }
+
+    private function billingStatus(float $amountPaid, float $total, string $billingDate): string
+    {
+        if ($amountPaid >= $total) {
+            return 'paid';
+        }
+
+        if (Carbon::parse($billingDate)->addDays(7)->isPast()) {
+            return 'overdue';
+        }
+
+        if ($amountPaid > 0) {
+            return 'partial';
+        }
+
+        return 'unpaid';
     }
 }

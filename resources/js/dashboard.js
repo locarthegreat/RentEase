@@ -204,9 +204,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (advanceAmountInput) {
             const balance = Number(selectedBilling?.dataset.balance || 0);
-            advanceAmountInput.max = String(Math.min(advanceCredit, balance));
+            const maximumAdvance = Math.min(advanceCredit, balance);
+            advanceAmountInput.max = maximumAdvance.toFixed(2);
             if (useAdvanceInput?.checked && (!advanceAmountInput.value || Number(advanceAmountInput.value) === 0)) {
-                advanceAmountInput.value = String(Math.min(advanceCredit, balance));
+                advanceAmountInput.value = maximumAdvance.toFixed(2);
             }
         }
 
@@ -218,9 +219,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const advanceToUse = useAdvanceInput?.checked
             ? Math.min(Number(advanceAmountInput?.value || 0), advanceCredit, Number(selectedBilling?.dataset.balance || 0))
             : 0;
+        const advanceHelp = document.getElementById('cash_advance_help');
+        if (advanceHelp) {
+            advanceHelp.textContent = advanceCredit > 0
+                ? `Available advance credit: ${formatCurrency(advanceCredit)}. Cash is optional if the advance only covers part of the balance.`
+                : 'This tenant has no available advance credit.';
+        }
         if (cashAmountInput) {
             const remainingCashBalance = Math.max(0, Number(selectedBilling?.dataset.balance || 0) - advanceToUse);
-            cashAmountInput.max = String(remainingCashBalance);
+            cashAmountInput.max = remainingCashBalance.toFixed(2);
             cashAmountInput.readOnly = remainingCashBalance === 0;
             if (remainingCashBalance === 0) {
                 cashAmountInput.value = '';
@@ -246,6 +253,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const useAdvanceCheckbox = document.getElementById('use_advance_payment');
     const advanceAmountInput = document.getElementById('advance_amount');
     const onlineAmountInput = document.getElementById('amount');
+    const availableAdvanceCredit = Number(advanceAmountInput?.max || 0);
+    let onlineAmountWasEdited = Number(onlineAmountInput?.value || 0) > 0;
 
     const updateAdvancePaymentFields = () => {
         if (!payBillingSelect || !onlineAmountInput) {
@@ -253,33 +262,47 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const billingBalance = Number(payBillingSelect.selectedOptions[0]?.dataset.balance || 0);
-        const advanceCredit = Number(advanceAmountInput?.max || 0);
         const useAdvance = Boolean(useAdvanceCheckbox?.checked);
+        const cappedAdvance = Math.min(availableAdvanceCredit, billingBalance);
 
         if (advanceAmountInput) {
             advanceAmountInput.disabled = !useAdvance;
-            const cappedAdvance = Math.min(advanceCredit, billingBalance);
-            advanceAmountInput.max = String(cappedAdvance);
+            advanceAmountInput.max = cappedAdvance.toFixed(2);
 
-            if (useAdvance && (!advanceAmountInput.value || Number(advanceAmountInput.value) === 0)) {
-                advanceAmountInput.value = String(cappedAdvance);
+            const requestedAdvance = Number(advanceAmountInput.value || 0);
+            if (useAdvance && (requestedAdvance === 0 || requestedAdvance > cappedAdvance)) {
+                advanceAmountInput.value = cappedAdvance.toFixed(2);
             }
         }
 
-        const advanceToUse = useAdvance ? Math.min(Number(advanceAmountInput?.value || 0), advanceCredit, billingBalance) : 0;
+        const advanceToUse = useAdvance ? Math.min(Number(advanceAmountInput?.value || 0), cappedAdvance) : 0;
         const remainingBalance = Math.max(0, billingBalance - advanceToUse);
-        onlineAmountInput.max = remainingBalance > 0 ? String(remainingBalance) : '0';
-        onlineAmountInput.min = remainingBalance > 0 ? '1' : '0';
+        onlineAmountInput.max = remainingBalance.toFixed(2);
+        onlineAmountInput.min = remainingBalance > 0 ? (advanceToUse > 0 ? '0.01' : '1') : '0';
         onlineAmountInput.readOnly = remainingBalance === 0;
 
         if (remainingBalance === 0) {
             onlineAmountInput.value = '';
+        } else if (
+            !onlineAmountWasEdited
+            || !Number(onlineAmountInput.value)
+            || Number(onlineAmountInput.value) > remainingBalance
+        ) {
+            onlineAmountInput.value = remainingBalance.toFixed(2);
         }
     };
 
-    payBillingSelect?.addEventListener('change', updateAdvancePaymentFields);
-    useAdvanceCheckbox?.addEventListener('change', updateAdvancePaymentFields);
-    advanceAmountInput?.addEventListener('input', updateAdvancePaymentFields);
+    const refreshSuggestedOnlineAmount = () => {
+        onlineAmountWasEdited = false;
+        updateAdvancePaymentFields();
+    };
+
+    payBillingSelect?.addEventListener('change', refreshSuggestedOnlineAmount);
+    useAdvanceCheckbox?.addEventListener('change', refreshSuggestedOnlineAmount);
+    advanceAmountInput?.addEventListener('input', refreshSuggestedOnlineAmount);
+    onlineAmountInput?.addEventListener('input', () => {
+        onlineAmountWasEdited = true;
+    });
     payBillModal?.addEventListener('shown.bs.modal', updateAdvancePaymentFields);
     document.querySelectorAll('[data-confirm-invitation-form]').forEach((form) => {
         form.addEventListener('submit', (event) => {
@@ -401,6 +424,10 @@ document.addEventListener('DOMContentLoaded', () => {
         loadInquiries(paginationLink.href);
     });
     document.querySelectorAll('[data-table-search], [data-list-search]').forEach((input) => {
+        if (input.id === 'maintenanceSearch') {
+            return;
+        }
+
         const searchableContainer = document.getElementById(input.dataset.tableSearch || input.dataset.listSearch);
         const emptyState = searchableContainer?.parentElement.querySelector('[data-search-empty]');
 
@@ -420,6 +447,31 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+    const maintenanceSearch = document.getElementById('maintenanceSearch');
+    const maintenanceStatusFilter = document.getElementById('maintenanceStatusFilter');
+    const maintenanceRows = [...document.querySelectorAll('#maintenance-table [data-search-row]')];
+    const maintenanceEmpty = document.querySelector('[data-maintenance-empty]');
+
+    const filterMaintenance = () => {
+        const query = maintenanceSearch?.value.trim().toLocaleLowerCase() || '';
+        const status = maintenanceStatusFilter?.value || '';
+        let visibleRows = 0;
+
+        maintenanceRows.forEach((row) => {
+            const matchesQuery = !query || (row.dataset.searchValue || '').includes(query);
+            const matchesStatus = !status || row.dataset.maintenanceStatus === status;
+            const matches = matchesQuery && matchesStatus;
+            row.hidden = !matches;
+            visibleRows += Number(matches);
+        });
+
+        if (maintenanceEmpty) {
+            maintenanceEmpty.hidden = visibleRows > 0 || maintenanceRows.length === 0;
+        }
+    };
+
+    maintenanceSearch?.addEventListener('input', filterMaintenance);
+    maintenanceStatusFilter?.addEventListener('change', filterMaintenance);
 
     const paidHistorySearch = document.getElementById('paidHistorySearch');
     const paidHistoryMonth = document.getElementById('paidHistoryMonth');
@@ -446,6 +498,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     paidHistorySearch?.addEventListener('input', filterPaidHistory);
     paidHistoryMonth?.addEventListener('change', filterPaidHistory);
+
+    const paymentHistoryStatusFilter = document.getElementById('paymentHistoryStatusFilter');
+    const paymentHistoryRows = [...document.querySelectorAll('#tenant-payment-history-list [data-payment-history-status]')];
+    const paymentHistoryEmpty = document.querySelector('[data-payment-history-empty]');
+
+    const filterPaymentHistory = () => {
+        const status = paymentHistoryStatusFilter?.value || '';
+        let visibleRows = 0;
+
+        paymentHistoryRows.forEach((row) => {
+            const matches = !status || row.dataset.paymentHistoryStatus === status;
+            row.hidden = !matches;
+            visibleRows += Number(matches);
+        });
+
+        if (paymentHistoryEmpty) {
+            paymentHistoryEmpty.hidden = visibleRows > 0 || paymentHistoryRows.length === 0;
+        }
+    };
+
+    paymentHistoryStatusFilter?.addEventListener('change', filterPaymentHistory);
 
     const billingTenant = document.querySelector('.billing-modal [data-billing-tenant]');
     const billingPeriod = document.querySelector('.billing-modal [data-billing-period]');
@@ -617,6 +690,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const showDashboardView = (target) => {
+        document.body.dataset.dashboardCurrentView = target;
+        const tenantBillingPayFab = document.querySelector('.tenant-billing-pay-fab');
+        if (tenantBillingPayFab) {
+            tenantBillingPayFab.hidden = target !== 'billing';
+        }
+
         getDashboardViews().forEach((view) => {
             view.hidden = view.dataset.dashboardView !== target;
         });
@@ -838,4 +917,93 @@ document.addEventListener('DOMContentLoaded', () => {
 
     reportMonth?.addEventListener('change', loadReportPreview);
     document.getElementById('revenueReportModal')?.addEventListener('shown.bs.modal', loadReportPreview);
+
+    const paymentStatusCheck = document.querySelector('[data-payment-status-check]');
+
+    if (paymentStatusCheck) {
+        const checkUrl = paymentStatusCheck.dataset.url;
+        const csrfToken = paymentStatusCheck.dataset.csrfToken;
+        const deadline = Date.now() + 90000;
+
+        const showPendingNotice = () => {
+            window.Swal?.fire({
+                icon: 'info',
+                title: 'Payment is still processing',
+                text: 'PayMongo has not confirmed this payment yet. Your billing will update after confirmation; check its status before trying again.',
+            });
+        };
+
+        const checkPaymentStatus = async () => {
+            if (Date.now() >= deadline) {
+                showPendingNotice();
+
+                return;
+            }
+
+            try {
+                const response = await fetch(checkUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                });
+                const result = await response.json();
+
+                if (!response.ok && response.status !== 202) {
+                    throw new Error(`Payment status request failed with HTTP ${response.status}.`);
+                }
+
+                if (result.status === 'paid') {
+                    const details = [
+                        result.reference_number ? `Reference number: ${result.reference_number}` : '',
+                        result.receipt_email ? `Receipt email: ${result.receipt_email}` : '',
+                    ].filter(Boolean).join('\n');
+
+                    window.Swal?.fire({
+                        icon: 'success',
+                        title: 'Payment confirmed',
+                        text: details || 'Your billing has been updated.',
+                    }).then(() => window.location.reload());
+
+                    return;
+                }
+
+                if (result.status === 'failed') {
+                    window.Swal?.fire({
+                        icon: 'error',
+                        title: 'Payment failed',
+                        text: 'PayMongo could not complete this transaction. Please try again or choose another payment method.',
+                    }).then(() => window.location.reload());
+
+                    return;
+                }
+
+                if (result.status === 'cancelled') {
+                    window.Swal?.fire({
+                        icon: 'warning',
+                        title: 'Checkout cancelled',
+                        text: 'The PayMongo checkout was cancelled or expired. No online payment was recorded.',
+                    }).then(() => window.location.reload());
+
+                    return;
+                }
+
+                window.setTimeout(checkPaymentStatus, 3000);
+            } catch (error) {
+                console.error('Unable to check PayMongo payment status.', error);
+
+                if (Date.now() >= deadline) {
+                    showPendingNotice();
+
+                    return;
+                }
+
+                window.setTimeout(checkPaymentStatus, 5000);
+            }
+        };
+
+        checkPaymentStatus();
+    }
 });

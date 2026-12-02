@@ -64,9 +64,11 @@ function createTenantDashboardSchema(): void
         $table->increments('t_id');
         $table->unsignedInteger('tenant_id')->nullable();
         $table->unsignedInteger('billing_id')->nullable();
+        $table->integer('advance_payment_id')->nullable();
         $table->decimal('amount', 10, 2)->nullable();
         $table->dateTime('transaction_date')->nullable();
         $table->text('message')->nullable();
+        $table->string('reference_number')->nullable();
     });
 }
 
@@ -179,6 +181,7 @@ test('shows the tenant balance, next bill, home details, and latest payment', fu
         ['billing_id' => 1, 'tenant_id' => 1, 'billing_date' => '2026-09-01', 'rent_amount' => 5000, 'water_bill' => 100, 'electricity_bill' => 200, 'others' => 0, 'amount_paid' => 1000, 'last_pay_date' => '2026-09-05', 'status' => 'overdue'],
         ['billing_id' => 2, 'tenant_id' => 1, 'billing_date' => '2026-10-01', 'rent_amount' => 5000, 'water_bill' => 0, 'electricity_bill' => 0, 'others' => 0, 'amount_paid' => 5000, 'last_pay_date' => '2026-10-10', 'status' => 'paid'],
         ['billing_id' => 3, 'tenant_id' => 1, 'billing_date' => '2026-11-01', 'rent_amount' => 5200, 'water_bill' => 0, 'electricity_bill' => 0, 'others' => 0, 'amount_paid' => 0, 'last_pay_date' => null, 'status' => 'unpaid'],
+        ['billing_id' => 4, 'tenant_id' => 1, 'billing_date' => '2026-12-01', 'rent_amount' => 100, 'water_bill' => 0, 'electricity_bill' => 0, 'others' => 0, 'amount_paid' => 50, 'last_pay_date' => null, 'status' => 'partial'],
     ]);
     DB::table('complaints')->insert([
         'complaint_id' => 1,
@@ -200,13 +203,35 @@ test('shows the tenant balance, next bill, home details, and latest payment', fu
         'transaction_date' => '2026-11-10 10:30:00',
         'message' => 'Partial payment received through cash.',
     ]);
+    DB::table('paymongo_payments')->insert([
+        'billing_id' => 3,
+        'tenant_id' => 1,
+        'amount' => 250,
+        'currency' => 'PHP',
+        'status' => 'failed',
+        'failure_reason' => 'Payment was declined.',
+        'reference_number' => 'RENTEASE-FAILED-1',
+        'created_at' => '2026-11-11 10:30:00',
+        'updated_at' => '2026-11-11 10:30:00',
+    ]);
+    DB::table('paymongo_payments')->insert([
+        'billing_id' => 3,
+        'tenant_id' => 2,
+        'amount' => 400,
+        'currency' => 'PHP',
+        'status' => 'failed',
+        'failure_reason' => 'Another tenant payment.',
+        'reference_number' => 'RENTEASE-OTHER-TENANT',
+        'created_at' => '2026-11-12 10:30:00',
+        'updated_at' => '2026-11-12 10:30:00',
+    ]);
 
     $response = $this->actingAs($account)->get(route('tenant.dashboard'));
 
     $response
         ->assertOk()
         ->assertSee('Total balance due')
-        ->assertSee('₱9,500.00')
+        ->assertSee('₱9,550.00')
         ->assertSee('ADVANCE PAYMENT IN HAND')
         ->assertSee('750.00')
         ->assertSee('Oldest unpaid bill: September 2026')
@@ -214,19 +239,39 @@ test('shows the tenant balance, next bill, home details, and latest payment', fu
         ->assertSee('Bucana, Nasugbu, Batangas')
         ->assertSee('Latest payment date recorded')
         ->assertSee('Oct 10, 2026')
-        ->assertSee('Partial payment received through cash.')
-        ->assertSee('₱1,000.00')
+        ->assertDontSee('Partial payment received through cash.')
+        ->assertSee('id="paymentHistoryStatusFilter"', false)
+        ->assertSee('data-payment-history-status="failed"', false)
+        ->assertSee('Error / failed')
+        ->assertSee('Success / paid')
+        ->assertSee('Payment was declined.')
+        ->assertSee('RENTEASE-FAILED-1')
+        ->assertDontSee('RENTEASE-OTHER-TENANT')
+        ->assertDontSee('Another tenant payment.')
         ->assertSee('Billing history')
         ->assertSee('September 2026')
         ->assertSee('October 2026')
         ->assertSee('November 2026')
+        ->assertSee('tenant-billing-month-status-overdue', false)
+        ->assertSee('tenant-billing-month-status-partial', false)
+        ->assertSee('tenant-billing-month-status-paid', false)
+        ->assertSee('tenant-billing-month-status-unpaid', false)
+        ->assertSee('tenant-billing-overdue', false)
+        ->assertSee('tenant-billing-partial', false)
         ->assertSee('BILLING #1')
         ->assertSee('BILLING #2')
         ->assertSee('BILLING #3')
+        ->assertSee('class="tenant-billing-month-statement tenant-billing-unpaid"', false)
+        ->assertSee('class="tenant-billing-month-statement tenant-billing-paid"', false)
         ->assertSee('OPEN MAINTENANCE REQUESTS')
-        ->assertSee('1 pending');
+        ->assertSee('1 pending')
+        ->assertSee('class="fab-compose tenant-billing-pay-fab"', false)
+        ->assertSee('aria-label="Pay outstanding balance"', false)
+        ->assertSee('bi-wallet2', false)
+        ->assertSee('title="Pay outstanding balance" hidden', false);
 
     $html = $response->getContent();
     expect(strpos($html, 'id="request_image"'))->toBeLessThan(strpos($html, 'id="request_room"'))
-        ->and(strpos($html, 'id="edit_image_1"'))->toBeLessThan(strpos($html, 'id="edit_subject_1"'));
+        ->and(strpos($html, 'id="edit_image_1"'))->toBeLessThan(strpos($html, 'id="edit_subject_1"'))
+        ->and(strpos($html, 'tenant-billing-pay-fab'))->toBeGreaterThan(strpos($html, '</main>'));
 });

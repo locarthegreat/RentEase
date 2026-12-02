@@ -37,7 +37,7 @@ return [
 
     'paymongo' => [
         'secret_key' => env('PAYMONGO_SECRET_KEY'),
-        'webhook_secret' => env('PAYMONGO_WEBHOOK_SECRET'),
+        'webhook_secret' => env('PAYMONGO_WEBHOOK_KEY', env('PAYMONGO_WEBHOOK_SECRET')),
         'base_url' => env('PAYMONGO_BASE_URL', 'https://api.paymongo.com'),
     ],
 

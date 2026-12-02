@@ -43,7 +43,7 @@
                         <div class="row g-3 registration-form">
                             <div class="col-md-6"><label class="form-label" for="name">Full name</label><input
                                     class="form-control @error('name') is-invalid @enderror" id="name"
-                                    name="name" value="{{ old('name') }}" required maxlength="50">
+                                name="name" value="{{ old('name', $inquiry?->name ?? '') }}" required maxlength="50">
                                 @error('name')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
@@ -51,7 +51,7 @@
                             <div class="col-md-6"><label class="form-label" for="username">Login email</label><input
                                     class="form-control @error('username') is-invalid @enderror" id="username"
                                     name="username" type="email" placeholder="you@example.com"
-                                    value="{{ old('username') }}" required maxlength="50" autocomplete="username">
+                                    value="{{ old('username', $inquiry?->email ?? '') }}" required maxlength="50" autocomplete="username">
                                 @error('username')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
@@ -59,14 +59,14 @@
                             <div class="col-md-6"><label class="form-label" for="email">Confirm email</label><input
                                     class="form-control @error('email') is-invalid @enderror" id="email"
                                     name="email" type="email" placeholder="Repeat your login email"
-                                    value="{{ old('email') }}" required maxlength="50">
+                                    value="{{ old('email', $inquiry?->email ?? '') }}" required maxlength="50">
                                 @error('email')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                             </div>
                             <div class="col-md-6"><label class="form-label" for="phone">Phone number</label><input
                                     class="form-control @error('phone') is-invalid @enderror" id="phone"
-                                    name="phone" value="{{ old('phone') }}" required maxlength="50">
+                                    name="phone" value="{{ old('phone', $inquiry?->phone ?? '') }}" required maxlength="50">
                                 @error('phone')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror

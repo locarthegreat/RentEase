@@ -13,6 +13,23 @@ class AdminRoomController extends Controller
         $this->ensureAdmin($request);
         $validated = $this->validateRoom($request);
 
+        $duplicateRoom = DB::table('rooms')
+            ->where('room_number', $validated['room_number'])
+            ->where('building_number', $validated['building_number'])
+            ->where('building_address', $validated['building_address'])
+            ->when(
+                $validated['gender_allowed'] === null,
+                fn ($query) => $query->whereNull('gender_allowed'),
+                fn ($query) => $query->where('gender_allowed', $validated['gender_allowed']),
+            )
+            ->exists();
+
+        if ($duplicateRoom) {
+            return redirect()->route('admin.dashboard')
+                ->withFragment('rooms')
+                ->with('error', 'This room already exists with the same room number, building number, address, and gender restriction.');
+        }
+
         DB::table('rooms')->insert([
             ...$validated,
             'availability_status' => 'VACANT',
@@ -64,7 +81,7 @@ class AdminRoomController extends Controller
     private function validateRoom(Request $request, ?int $roomId = null): array
     {
         $rules = [
-            'room_number' => ['required', 'string', 'max:20', 'unique:rooms,room_number'.($roomId ? ','.$roomId.',room_id' : '')],
+            'room_number' => ['required', 'string', 'max:20'],
             'building_number' => ['required', 'string', 'max:20'],
             'building_address' => ['required', 'string', 'max:255'],
             'rent_price' => ['required', 'numeric', 'min:0'],
@@ -73,6 +90,7 @@ class AdminRoomController extends Controller
         ];
 
         if ($roomId !== null) {
+            $rules['room_number'][] = 'unique:rooms,room_number,'.$roomId.',room_id';
             $rules['availability_status'] = ['required', 'in:VACANT,OCCUPIED,FULL'];
         }
 

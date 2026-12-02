@@ -9,7 +9,12 @@ use Illuminate\Support\Facades\Mail;
 
 class PaymentReceiptService
 {
-    public function send(int $billingId, float $paymentAmount): bool
+    public function send(
+        int $billingId,
+        float $paymentAmount,
+        ?string $referenceNumber = null,
+        ?array $paymentBreakdown = null,
+    ): bool
     {
         $billing = DB::table('billings')
             ->join('tenants', 'tenants.tenant_id', '=', 'billings.tenant_id')
@@ -35,6 +40,8 @@ class PaymentReceiptService
                 paymentAmount: $paymentAmount,
                 monthlyRemainingBalance: $monthlyRemainingBalance,
                 overallRemainingBalance: (float) $overallRemainingBalance,
+                referenceNumber: $referenceNumber,
+                paymentBreakdown: $paymentBreakdown,
             ));
 
             return true;
